@@ -1,20 +1,27 @@
-#Agent Runtime
+# Agent Runtime
 AGENTS.md
+AGENTS.project.md
+.agent/
+.agents/
 .skills/
+version.index.md
+
+# temporary
+temp/
+tmp/
+reference/
+refer/
 
 # python
 __pycache__/
 *.py[cod]
 
-# other when dev
-.agent/
-.agents/
-temp/
-tmp/
-reference/
-refer/
-.workbuddy/
+# build & release
+build/
+dist/
+release/
+releases/
 
-# developer's special statement
-version.index.md
+# docs for some versions
 v*-*.md
+!agent-video-driver/references/visual-engine.md
