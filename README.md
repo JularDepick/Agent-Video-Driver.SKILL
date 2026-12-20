@@ -21,7 +21,7 @@
 
 覆盖通用内容场景: 科普讲解片, 产品宣传片, 数据动画, 片头片尾, 年度回顾.
 
-核心产物是 [`skills/agent-video-driver`](./skills/agent-video-driver), 一份可直接装进技能目录的 SKILL bundle.
+核心产物是 [`agent-video-driver`](./agent-video-driver), 一份可直接装进技能目录的 SKILL bundle.
 
 ## 参考成片
 
@@ -118,7 +118,9 @@ python scripts/assemble_progress.py --watch
 
 ## 安装
 
-把整个 [`skills/agent-video-driver`](./skills/agent-video-driver) 目录拷进你的技能目录即可, 发现深度只有一层.
+把仓库根目录的 [`agent-video-driver`](./agent-video-driver) 目录拷进你的技能目录即可, 发现深度只有一层.
+
+技能分两层: 通用流程不绑定任何体裁, `templates/<id>/` 是可选视频预设 (内置 `vke` 类 PPT 知识讲解与 `whatif` 假如xxxx 架空地图推演), 起工程时用 `--preset <id>` 接入; 新增预设见 `docs/how2new.template.md`.
 
 也可以直接从 [Releases](https://github.com/JularDepick/Agent-Video-Driver.SKILL/releases) 下载 `Agent-Video-Driver.SKILL*.zip`, 解压出来的 `agent-video-driver/` 直接可用.
 
@@ -136,8 +138,8 @@ python scripts/assemble_progress.py --watch
 Agent-Video-Driver.SKILL/
 ├── .github/                    # GitHub Actions 工作流
 ├── site/                       # 项目站点, 说明见 site/README.md
-├── skills/
-│   └── agent-video-driver/     # 核心产物, 技能本体
+├── agent-video-driver/         # 核心产物, 技能本体
+├── docs/                       # 版本文档与 how2new.template.md (新增预设规范)
 ├── COPYRIGHT                   # 版权文件
 ├── LICENSE                     # 许可证文件
 ├── README.md                   # 中文 README
@@ -151,7 +153,7 @@ agent-video-driver/
 ├── SKILL.md                    # 入口: 两道确认门与交互节点表, 九阶段流程, 内容底线, 三十三条工程铁律, 验收标准
 ├── references/                 # 按需读取的深度文档
 ├── scripts/                    # 可直接复用或复制的脚本
-└── templates/                  # 骨架文件与模板
+└── templates/                  # 通用骨架与预设层: 顶层是通用模板, <id>/ 是各视频预设, preset-skeleton/ 是新增预设的骨架
 ```
 
 `SKILL.md` 第十节的参考文档索引给出推荐阅读顺序, 排序只由那张表承担, 文件名不带序号.

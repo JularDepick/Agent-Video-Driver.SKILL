@@ -22,7 +22,7 @@ export const SITE = {
   repo: 'https://github.com/JularDepick/Agent-Video-Driver.SKILL',
   releases: 'https://github.com/JularDepick/Agent-Video-Driver.SKILL/releases',
   zipName: 'Agent-Video-Driver.SKILL*.zip',
-  skillDir: 'skills/agent-video-driver',
+  skillDir: 'agent-video-driver',
   // 一句话介绍: 与 README 两版以及 SKILL.md 的 description 保持一致
   tagline: '一个 Agent SKILL, 让你的 Agent 用脚本化的工具链自主生成视频, 不需要任何视频生成模型.',
   intro: [
@@ -93,7 +93,7 @@ export const INSTALLS = [
   {
     label: '拷贝目录',
     hint: '把仓库里的技能目录拷进你的技能目录, 发现深度只有一层',
-    command: 'cp -R skills/agent-video-driver ~/.claude/skills/',
+    command: 'cp -R agent-video-driver ~/.claude/skills/',
     link: '',
   },
   {

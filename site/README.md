@@ -63,7 +63,7 @@ site/
 
 | 位置 | 内容 |
 |:---:|:---:|
-| `../skills/agent-video-driver/SKILL.md` | frontmatter 的 `metadata.version` |
+| `../agent-video-driver/SKILL.md` | frontmatter 的 `metadata.version` |
 | `../README.md` | 版本徽章 |
 | `../README_en-US.md` | 版本徽章 |
 

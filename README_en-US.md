@@ -21,7 +21,7 @@ It uses no stock library and no editing software. The picture is computed frame 
 
 It covers general content: explainers, product promos, data animations, intros and outros, year-in-review pieces.
 
-The core artifact is [`skills/agent-video-driver`](./skills/agent-video-driver), a SKILL bundle you can drop into your skills directory.
+The core artifact is [`agent-video-driver`](./agent-video-driver), a SKILL bundle you can drop into your skills directory.
 
 ## Showcase
 
@@ -118,7 +118,9 @@ The default route needs no browser, no Node.js and no stock library. `python scr
 
 ## Installation
 
-Copy the whole [`skills/agent-video-driver`](./skills/agent-video-driver) directory into your skills directory. Discovery depth is one level.
+Copy the [`agent-video-driver`](./agent-video-driver) directory at the repository root into your skills directory. Discovery depth is one level.
+
+The skill has two layers: the general workflow binds no genre, and `templates/<id>/` holds optional video presets (bundled: `vke` slide-style explainer and `whatif` alternate-history map speculation). Start a project with `--preset <id>`; see `docs/how2new.template.md` to add one.
 
 You can also download `Agent-Video-Driver.SKILL*.zip` from [Releases](https://github.com/JularDepick/Agent-Video-Driver.SKILL/releases); the `agent-video-driver/` it unpacks to is ready to use as is.
 
@@ -136,8 +138,8 @@ Repository:
 Agent-Video-Driver.SKILL/
 ├── .github/                    # GitHub Actions workflows
 ├── site/                       # Project site, see site/README.md
-├── skills/
-│   └── agent-video-driver/     # Core artifact, the skill bundle
+├── agent-video-driver/         # Core artifact, the skill bundle
+├── docs/                       # Version docs and how2new.template.md (how to add a preset)
 ├── COPYRIGHT                   # Copyright file
 ├── LICENSE                     # License file
 ├── README.md                   # Chinese README
@@ -151,7 +153,7 @@ agent-video-driver/
 ├── SKILL.md                    # Entry: consent gates, nine-stage workflow, content floor, engineering rules, acceptance
 ├── references/                 # Deeper documents, read on demand
 ├── scripts/                    # Scripts to reuse or copy
-└── templates/                  # Skeletons and templates
+└── templates/                  # General skeletons plus presets: top level is general, <id>/ are video presets, preset-skeleton/ is the preset starter
 ```
 
 Section ten of `SKILL.md` carries the reading order for the reference documents. Only that table defines the order, so no file name carries a number.
