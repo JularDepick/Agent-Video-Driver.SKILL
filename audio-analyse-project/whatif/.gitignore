@@ -14,6 +14,11 @@ audio/
 __pycache__/
 *.py[cod]
 
+# regenerable raw feature binaries: 由 run_pipeline.sh 从规范 BGM 重新生成, 不入库;
+# 入库的派生数据只保留 csv/json/md/png
+*.npz
+*.npy
+
 # build & release
 build/
 dist/

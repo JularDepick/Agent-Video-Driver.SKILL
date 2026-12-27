@@ -26,4 +26,8 @@ for step in "${STEPS[@]}"; do
   python3 "$ROOT/scripts/${step}.py"
 done
 
+# 共享工程审计: 命名, 编码, 数据格式与清单覆盖 (analysis_audit.py 位于上层共享 scripts/)
+echo "== analysis_audit"
+python3 "$ROOT/../scripts/analysis_audit.py" "$ROOT"
+
 echo "流程完成: 派生数据位于 analysis/, 逐小节表位于 analysis/bar_table.md, 逐段统计位于 analysis/sections.json; PCM 缓存位于 temp/"

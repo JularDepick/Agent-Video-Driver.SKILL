@@ -1,0 +1,8 @@
+{
+  "file": "agent-video-driver/templates/whatif/bgm/electrosouls.mp3",
+  "integrated_lufs": -13.4,
+  "lra_lu": 6.4,
+  "true_peak_dbfs": -4.3,
+  "source": "ffmpeg ebur128=peak=true",
+  "note": "由 ffmpeg ebur128=peak=true 实测; 可在工程根目录重跑 ffmpeg -hide_banner -i <mp3> -filter_complex ebur128=peak=true -f null - 复现"
+}

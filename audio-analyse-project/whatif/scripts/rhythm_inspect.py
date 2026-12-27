@@ -40,8 +40,14 @@ for name, env in [("kick", kick), ("snare", snare), ("hat", hat)]:
         m = (tt >= a) & (tt < b)
         print("  %d-%ds: " % (a, b) + " ".join("%.2f" % v for v in tt[m][:40]))
 
-# 四分音符周期, 取自 analysis/grid.npz 键 T8 的 2 倍, 单位秒; 与文档口径一致
-period = 2 * 0.276955
+# 四分音符周期实际读取 analysis/grid.npz 键 T8 的 2 倍; 不在此写死网格值.
+# grid.npz 由 grid_fit.py 生成, 首次跑本脚本前若缺失, 给出告警并以已知 T8 回退, 不冒充取自网格.
+try:
+    _grid = np.load(ROOT / "analysis" / "grid.npz")
+    period = 2 * float(_grid["T8"])
+except (FileNotFoundError, KeyError, OSError):
+    print("[警告] 未读到 analysis/grid.npz, 周期按已知 T8=0.276955 回退; 重跑 grid_fit.py 后再核对")
+    period = 2 * 0.276955
 for name, env in [("kick", kick), ("snare", snare), ("hat", hat)]:
     tt, hh = peak_times(env, fps)
     tt2 = tt[(tt > 45) & (tt < 230)]

@@ -24,4 +24,5 @@ Tq = 2 * T8
 print("四分音符 %.3f BPM, 四分周期 %.6f s, 小节(4/4) %.6f s" % (60 / Tq, Tq, 4 * Tq))
 print("精修: t0=%.5f s  T8=%.6f s  -> %.4f BPM(四分), 残差中位 %.1f ms, 峰数 %d" % (t0, T8, 60 / (2 * T8), res["median_residual_ms"], res["kept_peaks"]))
 print("8分格数量:", len(res["ts"]), "首:", (int(res["ks"][0]), float(res["ts"][0])), "末:", (int(res["ks"][-1]), float(res["ts"][-1])))
-np.savez(ROOT / "analysis" / "grid.npz", t0=t0, T8=T8, k0=res["k0"], ks=res["ks"], ts=res["ts"])
+np.savez(ROOT / "analysis" / "grid.npz", t0=t0, T8=T8, k0=res["k0"], ks=res["ks"], ts=res["ts"],
+         score=res["score"], median_residual_ms=res["median_residual_ms"], kept_peaks=res["kept_peaks"])

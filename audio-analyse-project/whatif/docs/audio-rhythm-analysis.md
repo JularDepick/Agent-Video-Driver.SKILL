@@ -26,6 +26,8 @@
 | 平均电平 | -15.2 dB | volumedetect |
 | 最大电平 | -4.5 dB | volumedetect |
 
+> 响度三项落盘于 `analysis/loudness.json`, 测量来源为 ffmpeg ebur128=peak=true, 可按文件 `note` 字段的命令复现。
+
 ### 1.3 曲目归属线索
 
 - 平台信息显示 ELECTROSOULS 由 Hardx 与 NX!ZE 署名, HRXSTAL 参与, 收录于 2026-04-17 发行的 EP《ELECTROSOULS (Versions)》, 共 6 个版本: 原版, Slowed, Ultra Slowed, Sped Up, Best Part, Best Part Slowed。[来源: https://www.shazam.com/song/1893440562/electrosouls ; http://www2.kugou.kugou.com/yueku/v9/album/single/183639882-91.html ] 
@@ -58,6 +60,8 @@
 | 峰位残差中位数 | 5.7 ms |
 | 峰位残差 95 分位 | 14.4 ms |
 | 全曲长度 | 108 个小节, 末尾接收尾静默至 240.04 s |
+
+> 网格原点, 八分周期, 集中度 R, 残差中位与起音峰数落盘于 `analysis/grid_summary.json`, 由 `grid.npz` 读取, 不在脚本中写死。
 | 拍号判定 | 4/4, 每小节 4 拍, 每拍 2 个八分格 |
 
 ### 3.2 拍点公式

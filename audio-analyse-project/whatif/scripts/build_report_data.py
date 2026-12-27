@@ -1,8 +1,18 @@
 """生成段落统计与逐小节表(报告四数据源)。输出 analysis/sections.json 与 analysis/bar_table.md。"""
 import os, csv, json, numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# 网格参数取自 analysis/grid.npz 键 t0, T8, 单位秒; 与文档口径保持一致
-T8 = 0.276955; T0 = 0.00043; BAR = 8 * T8
+# 网格参数实际读取 analysis/grid.npz 键 t0, T8 (单位秒), 不在此处写死;
+# 拟合质量 score(集中度), median_residual_ms(残差中位), kept_peaks(起音峰数) 一并落盘到 grid_summary.json.
+_g = np.load(os.path.join(ROOT, 'analysis/grid.npz'))
+T8 = float(_g['T8']); T0 = float(_g['t0']); BAR = 8 * T8
+GRID_SUMMARY = {
+    't0_s': T0,
+    'T8_s': T8,
+    'bar_s': BAR,
+    'score': float(_g['score']) if 'score' in _g else None,
+    'median_residual_ms': float(_g['median_residual_ms']) if 'median_residual_ms' in _g else None,
+    'kept_peaks': int(_g['kept_peaks']) if 'kept_peaks' in _g else None,
+}
 def bt(b): return T0 + b * BAR
 with open(os.path.join(ROOT, 'analysis/beat_eighths.csv'), encoding='utf-8', newline='') as fp:
     rows = list(csv.DictReader(fp))
@@ -63,6 +73,9 @@ for code, name, macro, a, b in S:
     print('%s %-12s | %3d-%3d | %7.2f-%7.2f | %6.2f | %5.1f %5.1f %6.1f | %4.1f %4.1f %4.2f' % (code, name, b1, b2, st['t0'], st['t1'], st['dur'], st['mean_db'], st['peak_db'], st['min_db'], st['low_pct'], st['high_pct'], st['side']))
 with open(os.path.join(ROOT, 'analysis/sections.json'), 'w', encoding='utf-8', newline='\n') as fp:
     json.dump(sections, fp, ensure_ascii=False, indent=2)
+    fp.write('\n')
+with open(os.path.join(ROOT, 'analysis/grid_summary.json'), 'w', encoding='utf-8', newline='\n') as fp:
+    json.dump(GRID_SUMMARY, fp, ensure_ascii=False, indent=2)
     fp.write('\n')
 
 # 逐小节表

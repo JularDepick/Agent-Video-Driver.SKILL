@@ -34,7 +34,8 @@
 | [scripts/README.md](./scripts/README.md) | 脚本清单, 环境依赖与一键复现说明 |
 | `scripts/*.py`, `scripts/*.sh` | 12 个 Python 分析或校验脚本, 2 个 bash 预处理与流水线脚本 |
 | [analysis/README.md](./analysis/README.md) | 解析脚本生成的中间数据清单, 字段说明与调研底稿导读 |
-| `analysis/*.csv`, `analysis/*.json`, `analysis/*.md`, `analysis/*.npz*` | 逐八分格特征表, 子段统计, 逐小节表, 包络与瞬态等派生数据 |
+| `analysis/*.csv`, `analysis/*.json`, `analysis/*.md`, `analysis/*.png` | 逐八分格特征表, 子段统计, 逐小节表, 响度与网格汇总等入库派生数据 |
+| `analysis/*.npz`, `analysis/*.npy` | 可重建的原始特征二进制, 由 `run_pipeline.sh` 从规范 BGM 重新生成, 已纳入 `.gitignore` 不入库 |
 | `analysis/research/` | 2026-12-21 话题调研底稿与检索记录 |
 | [AGENTS.md](./AGENTS.md) | 开发协作守则, 第二部已迁移至 `AGENTS.project.md` |
 | [AGENTS.project.md](./AGENTS.project.md) | 由守则第二部迁移并启用的项目信息文档 |
@@ -89,16 +90,11 @@ whatif/
 │   ├── README.md              # 数据清单, 字段说明与复现口径
 │   ├── bar_table.md
 │   ├── beat_eighths.csv
-│   ├── eighth_drums.npz
-│   ├── env.npz
-│   ├── features.npz
-│   ├── grid.npz
-│   ├── onsets_hi.npz
-│   ├── rms10ms.npz
-│   ├── section_table.md
 │   ├── sections.json
+│   ├── grid_summary.json
+│   ├── loudness.json
 │   ├── state_segments.json
-│   ├── subkick.npy
+│   ├── *.npz / *.npy           # 可重建特征二进制, git 忽略, 不入库
 │   └── research/              # 话题调研底稿
 ├── docs/
 │   ├── audio-rhythm-analysis.md

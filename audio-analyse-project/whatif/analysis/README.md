@@ -9,15 +9,17 @@
 | `beat_eighths.csv` | `beat_features.py` | 867 行, 12 列 | 逐八分格特征主表, [音频节奏分析](../docs/audio-rhythm-analysis.md) 与 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的直接数据源 |
 | `rms10ms.npz` | `beat_features.py` | 24,000 帧 | 10 ms 时域 RMS 包络与侧向包络, 电平与静默判定依据 |
 | `sections.json` | `build_report_data.py` | 26 条 | 子段 S01-S26 统计, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的 3.2 节 |
+| `grid_summary.json` | `build_report_data.py` | 1 条 | 网格原点, 八分周期, 拟合集中度 `score`, 残差中位 `median_residual_ms`, 起音峰数 `kept_peaks`, 取自 `grid.npz` |
+| `loudness.json` | 由 ffmpeg ebur128 实测 | 1 条 | 集成响度, LRA, 真峰与测量来源; 复现命令见文件 `note` 字段 |
 | `bar_table.md` | `build_report_data.py` | 108 行 | 逐小节标注表, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 第五节 |
 | `section_table.md` | 报告整理中间稿 | 26 行 | 子段落总表, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的 3.2 节表格 |
 | `state_segments.json` | `events.py` | 365 段 | 状态段序列 `[起点 s, 终点 s, 状态名]`, 如 LOUD, QUIET, SILENCE |
-| `grid.npz` | `grid_fit.py` | 5 个数组 | 节拍网格参数与 867 个八分格序号与时间 |
-| `env.npz` | `tempo_fit.py` | 4 路包络 | 全频, 低频, 高频, 总包络与拟合速度, 周期, 相位 |
-| `features.npz` | `explore_audio.py` | 18 个数组 | 频带通量, 能量, 频谱质心, RMS 与帧率 |
-| `onsets_hi.npz` | `rhythm_inspect.py` | 82,673 帧 | 底鼓, 军鼓, 踩镲三路高频瞬态包络 |
-| `eighth_drums.npz` | `pattern_scan.py` | 867 帧 | 逐八分格的底鼓, 军鼓, 踩镲判定结果 |
-| `subkick.npy` | `kick_pattern.py` | 867 项 | 逐八分格低频子带底鼓强度 |
+| `grid.npz` | `grid_fit.py` | 网格参数 | 节拍网格参数与 867 个八分格序号与时间; 可重建二进制, git 忽略 |
+| `env.npz` | `tempo_fit.py` | 4 路包络 | 全频, 低频, 高频, 总包络与拟合速度, 周期, 相位; 可重建二进制, git 忽略 |
+| `features.npz` | `explore_audio.py` | 18 个数组 | 频带通量, 能量, 频谱质心, RMS 与帧率; 可重建二进制, git 忽略 |
+| `onsets_hi.npz` | `rhythm_inspect.py` | 82,673 帧 | 底鼓, 军鼓, 踩镲三路高频瞬态包络; 可重建二进制, git 忽略 |
+| `eighth_drums.npz` | `pattern_scan.py` | 867 帧 | 逐八分格的底鼓, 军鼓, 踩镲判定结果; 可重建二进制, git 忽略 |
+| `subkick.npy` | `kick_pattern.py` | 867 项 | 逐八分格低频子带底鼓强度; 可重建二进制, git 忽略 |
 
 ## 二、字段说明
 
@@ -48,7 +50,7 @@
 
 | 文件 | 键与形状 | 说明 |
 |:---:|:---:|:---:|
-| `grid.npz` | `t0` 标量, `T8` 标量, `k0` 标量, `ks` (867,), `ts` (867,) | 网格原点 0.00043 s, 八分周期 0.276955 s, 每格序号与时间 |
+| `grid.npz` | `t0`, `T8`, `k0` 标量, `ks` (867,), `ts` (867,), `score`, `median_residual_ms`, `kept_peaks` 标量 | 网格原点与八分周期由拟合结果落盘, 不写死; 集中度, 残差中位与起音峰数一并保存 |
 | `rms10ms.npz` | `t` (24000,), `db` (24000,), `side` (24000,) | 10 ms 步长, `db` 为 dBFS, `side` 为侧向包络 |
 | `env.npz` | `env`, `env_bass`, `env_high`, `env_all` 各 (20665,), `bpm`, `period`, `ph_abs` 标量 | 特征帧率约 86.13 fps, 供速度拟合与相位核对 |
 | `features.npz` | 18 个键, 序列长度 (20665,) | 频带通量 `flux_*`, 频带能量 `be_*`, `energy_db`, `centroid`, `rms`, `t`, `fps` |
