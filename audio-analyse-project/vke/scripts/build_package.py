@@ -47,7 +47,15 @@ FILES = [
     ("../scripts/audio_features.py", "scripts/shared/audio_features.py"),
     ("../scripts/beat_grid.py", "scripts/shared/beat_grid.py"),
     ("../scripts/artifact_zip.py", "scripts/shared/artifact_zip.py"),
+    ("../scripts/README.md", "scripts/shared/README.md"),
 ]
+
+# 打包前把仓库内相对链接改写为包内布局下的有效链接:
+# 共享脚本在包内位于 scripts/shared/, 源 BGM 副本在包内位于 audio/.
+LINK_REWRITES = {
+    "../scripts/": "scripts/shared/",
+    "../../agent-video-driver/templates/vke/bgm/we-never.mp3": "audio/we-never.mp3",
+}
 
 
 def main() -> int:
@@ -59,6 +67,7 @@ def main() -> int:
         stage_dir=STAGE,
         checksum_dest="audio/we-never.mp3",
         expected_checksum=EXPECTED_MP3_MD5,
+        link_rewrites=LINK_REWRITES,
     )
     if result.get("ok") and Path(result["zip"]).is_absolute():
         result["zip"] = str(Path(result["zip"]).resolve().relative_to(ROOT))

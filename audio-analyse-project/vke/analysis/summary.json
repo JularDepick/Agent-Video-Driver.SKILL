@@ -19,7 +19,8 @@
     "integrated_lufs": -13.5,
     "lra_lu": 3.0,
     "true_peak_dbfs": -1.2,
-    "note": "由 ffmpeg ebur128 测量"
+    "source": "ffmpeg ebur128=peak=true",
+    "note": "由 ffmpeg ebur128=peak=true 实测"
   },
   "key": {
     "top": [

@@ -10,6 +10,8 @@
 
 import json
 import os
+import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -48,6 +50,34 @@ def decode():
     dst = TMP / "we-never-44k-mono.wav"
     decode_wav(MP3, dst, sr=SR, channels=1)
     return read_wav_mono(dst)
+
+
+def measure_loudness(src):
+    """用 ffmpeg ebur128=peak=true 实测集成响度, LRA 与真峰; 取不到 ffmpeg 或解析失败时返回 None.
+
+    不允许在此写死响度数值: 未测量成功就把字段置空, 并在 note 里说明, 不再标注「由 ebur128 测量」.
+    """
+    cmd = ["ffmpeg", "-hide_banner", "-i", str(src),
+           "-filter_complex", "ebur128=peak=true", "-f", "null", "-"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except (FileNotFoundError, OSError):
+        return None
+    text = proc.stderr or ""
+    def grab(pat):
+        m = re.search(pat, text)
+        return float(m.group(1)) if m else None
+    integrated = grab(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS")
+    lra = grab(r"LRA:\s*(-?\d+(?:\.\d+)?)\s*LU")
+    peak = grab(r"Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS")
+    if integrated is None or lra is None or peak is None:
+        return None
+    return {
+        "integrated_lufs": round(integrated, 1),
+        "lra_lu": round(lra, 1),
+        "true_peak_dbfs": round(peak, 1),
+        "source": "ffmpeg ebur128=peak=true",
+    }
 
 
 def stft(x, n_fft=N_FFT, hop=HOP):
@@ -305,10 +335,18 @@ def main():
             c = Counter(r["pos16"] for r in hit_rows if r["instrument"] == arm and a <= r["bar"] <= b and r["bar"] not in fill_bars)
             pos_tally[arm][sec_name] = {str(i): c.get(i, 0) for i in range(16)}
 
+    loud = measure_loudness(MP3)
+    if loud is not None:
+        loudness = dict(loud)
+        loudness["note"] = "由 ffmpeg ebur128=peak=true 实测"
+    else:
+        loudness = {"integrated_lufs": None, "lra_lu": None, "true_peak_dbfs": None,
+                    "note": "未测量: ffmpeg 不可用或 ebur128 输出解析失败, 不得填写死的响度值"}
+
     summary = {
         "file": {"path": MP3_LABEL, "duration_s": round(dur, 3), "sample_rate": sr, "channels": "stereo", "bitrate_kbps": 128},
         "tempo": {"bpm": round(BPM, 2), "beat_s": round(T, 5), "bar_s": round(bar_len, 5), "sixteenth_s": round(sixteenth, 5), "grid_confidence": round(float(score8), 3), "beat_count": len(beats), "bar_count": 76},
-        "loudness": {"integrated_lufs": -13.5, "lra_lu": 3.0, "true_peak_dbfs": -1.2, "note": "由 ffmpeg ebur128 测量"},
+        "loudness": loudness,
         "key": {"top": key_top, "chroma_mean": {pc_names[i]: round(float(avg[i]), 3) for i in range(12)}},
         "sections": sections,
         "fill_bars": fill_bars,
