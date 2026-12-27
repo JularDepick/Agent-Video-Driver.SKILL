@@ -1,0 +1,23 @@
+# Agent Runtime
+.agent/
+.agents/
+
+# temporary
+temp/
+tmp/
+
+# local BGM copies (canonical BGM lives in agent-video-driver/templates/<preset>/bgm/)
+audio/
+*.mp3
+
+# python
+__pycache__/
+*.py[cod]
+
+# build & release
+build/
+dist/
+release/
+
+# docs for some versions
+v*-*.md
