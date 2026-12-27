@@ -1,5 +1,4 @@
 import { SITE } from './src/constants/site'
-import { fileURLToPath } from 'node:url'
 import {
   SCROLLBAR_CLASS,
   SCROLLBAR_STORAGE_KEY,
@@ -21,7 +20,7 @@ const BOOT_SCRIPT = `(function(){var d=document.documentElement;try{d.dataset.th
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-08',
-  // 核心源码放在 src/, 与 site/resource/ 这类静态资源分开
+  // 核心源码放在 src/
   srcDir: 'src',
   ssr: true,
   devtools: { enabled: false },
@@ -46,13 +45,5 @@ export default defineNuxtConfig({
   nitro: {
     // github_pages 预设会产出 .nojekyll, 否则以下划线开头的 _nuxt/ 会被 Jekyll 忽略
     preset: 'github_pages',
-    // 参考视频不在 src/ 也不在 public/, 单独把 resource/ 挂成 /resource 静态目录
-    publicAssets: [
-      {
-        dir: fileURLToPath(new URL('./resource', import.meta.url)),
-        baseURL: '/resource',
-        maxAge: 60 * 60 * 24 * 7,
-      },
-    ],
   },
 })

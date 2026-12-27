@@ -45,16 +45,8 @@ jobs:
           # github_pages 预设会产出 .nojekyll, 这里再兜一道底:
           # 没有它 Jekyll 会跳过以下划线开头的 _nuxt/, 页面就没有样式与脚本了
           test -f dist/.nojekyll || touch dist/.nojekyll
-          # 参考视频由 nitro.publicAssets 从 resource/ 带进产物, 这里兜底并强制校验
-          if ! ls dist/resource/video/*.mp4 >/dev/null 2>&1; then
-            mkdir -p dist/resource
-            cp -R resource/. dist/resource/
-          fi
-          ls dist/resource/video/*.mp4 >/dev/null 2>&1 || { echo "参考视频没有进入产物"; exit 1; }
           echo "== dist 顶层 =="
           ls -1 dist
-          echo "== 参考视频 =="
-          find dist/resource -type f -printf '%p  %s bytes\n'
           echo "== 产物体积 =="
           du -sh dist
           echo "== baseURL 自检 (命中次数 > 0 才算通过) =="

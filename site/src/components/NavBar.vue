@@ -6,7 +6,6 @@
         <span>{{ SITE.name }}</span>
       </a>
       <nav class="nav-links" aria-label="主导航">
-        <a href="#showcase">参考成片</a>
         <a href="#features">能做什么</a>
         <a href="#flow">工作流程</a>
         <a href="#start">快速开始</a>

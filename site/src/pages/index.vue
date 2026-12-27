@@ -16,26 +16,16 @@
           <a class="btn btn-primary" :href="SITE.releases" target="_blank" rel="noopener">
             下载技能包
           </a>
-          <a class="btn btn-ghost" href="#showcase">先看参考成片</a>
           <a class="btn btn-ghost" :href="SITE.repo" target="_blank" rel="noopener">查看源码</a>
         </div>
       </div>
     </section>
 
     <SectionBlock
-      anchor="showcase"
-      kicker="Showcase"
-      title="这是本技能生成的成片"
-      lead="不是概念演示, 是一条完整交付的 108 秒科普解说片: 有文案, 有分镜, 有配乐, 有卡点, 有客观验收记录."
-    >
-      <HeroVideo />
-    </SectionBlock>
-
-    <SectionBlock
       anchor="features"
       kicker="Features"
       title="技能里有什么"
-      lead="二十一份方法论文档, 三十九个脚本与九份骨架模板 (合计六十九个文件), 覆盖从拿到主题到交出成片的每一步."
+      lead="二十一份方法论文档, 四十一个脚本与九份顶层通用模板 (合计七十一个文件), 覆盖从拿到主题到交出成片的每一步."
     >
       <div class="grid">
         <article v-for="([name, desc], i) in CAPABILITIES" :key="i" class="card">

@@ -512,6 +512,12 @@ section[id] {
   margin: 0;
 }
 
+.videos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+
 .video-frame {
   position: relative;
   overflow: hidden;
@@ -520,6 +526,13 @@ section[id] {
   background: #000;
   /* 预留宽高比, 避免加载时布局跳动 */
   aspect-ratio: 16 / 9;
+}
+
+.video-frame--portrait {
+  aspect-ratio: 9 / 16;
+  justify-self: center;
+  width: 100%;
+  max-width: 240px;
 }
 
 .video-el {
@@ -864,6 +877,15 @@ tbody tr:hover td {
   .flow,
   .notes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 参考成片: 横版占主列, 竖版收窄到副列, 两张卡片高度更接近 */
+  .videos {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .video-frame--portrait {
+    max-width: 260px;
   }
 }
 
