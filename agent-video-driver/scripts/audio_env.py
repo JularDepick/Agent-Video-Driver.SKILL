@@ -3,7 +3,7 @@
 音频包络导出与取用: 把配乐的实际能量曲线落成按帧索引的文件, 供画面按帧取用
 
   python scripts/audio_env.py audio/score.wav --fps 30 --out temp/score_env.npz
-  python scripts/audio_env.py audio/score.wav --fps 30 --bpm 100 --bars 45 --anchors 6 --md temp/qa/audio_bars.md
+  python scripts/audio_env.py audio/score.wav --fps 30 --bpm 112.89 --bars 75 --anchors 6 --md temp/qa/audio_bars.md
 
 两个用途:
 
@@ -58,6 +58,16 @@ def run_cmd(cmd):
     return p.returncode, (err or "").strip()
 
 
+def _anti_alias(x, sr, cutoff):
+    """FFT 置零截止频率以上的分量, 降采样前的简单抗混叠, 防止高频折回带内"""
+    n = len(x)
+    nfft = 1 << (n - 1).bit_length()
+    X = np.fft.rfft(x, nfft)
+    f = np.fft.rfftfreq(nfft, 1.0 / sr)
+    X[f > cutoff] = 0.0
+    return np.fft.irfft(X, nfft)[:n]
+
+
 def read_mono(path):
     """读成单声道浮点数组; 不是 48k pcm_s16le 时用 ffmpeg 转临时文件"""
     def _raw(p):
@@ -73,7 +83,9 @@ def read_mono(path):
         if ch > 1:
             a = a.reshape(-1, ch).mean(axis=1)
         if sr != SR:
-            # 采样率不一致时用最近邻重采样, 只影响包络精度, 不影响判据
+            # 降采样先低通抗混叠, 再线性插值重采样; 上采样插值不会引入折叠
+            if sr < SR:
+                a = _anti_alias(a, sr, sr * 0.45)
             t = np.arange(int(len(a) * SR / sr)) / SR
             a = np.interp(t, np.arange(len(a)) / sr, a)
         return a
@@ -160,7 +172,12 @@ def smooth_env(rms, fps, attack=0.08, release=0.35):
 
 
 def bar_table(rms, fps, bpm, meter=4):
-    """逐小节 RMS: 小节长由 BPM 与每小节拍数算出, 返回 (小节数, 数组)"""
+    """
+    逐小节 RMS: 小节长由 BPM 与每小节拍数算出, 返回 (小节数, 数组)
+
+    口径约定: 帧 0 即第一小节起始. 本技能自产配乐从第一拍下起片, 满足该约定;
+    自备音频若开头有先导静默, 小节线会整体前移, 需先裁掉首部静默再导出.
+    """
     bar_sec = 60.0 / float(bpm) * meter
     bar_frames = max(1, int(round(bar_sec * fps)))
     n = int(math.ceil(len(rms) / bar_frames))
@@ -196,13 +213,36 @@ class Env:
         self.bar_frames = int(data["bar_frames"]) if "bar_frames" in data else None
         self.bar_rms = data["bar_rms"] if "bar_rms" in data else None
 
+    def _validate(self):
+        """核对 npz 内各数组长度与帧数一致, 坏包络在这里直接报错而不是取用错位"""
+        if not (self.fps > 0):
+            raise AudioEnvError("包络文件帧率非法: %g" % self.fps)
+        if self.frames <= 0:
+            raise AudioEnvError("包络文件帧数为 %d" % self.frames)
+        for key in ("rms", "env", "peak"):
+            arr = getattr(self, key)
+            if arr is None or len(arr) != self.frames:
+                raise AudioEnvError("包络文件 %s 长度 %d 与帧数 %d 不一致"
+                                    % (key, 0 if arr is None else len(arr), self.frames))
+        if self.bands is None or self.bands.shape[1] != self.frames:
+            raise AudioEnvError("包络文件频段表长度与帧数 %d 不一致" % self.frames)
+
     @classmethod
-    def load(cls, path):
+    def load(cls, path, fps=None):
+        """
+        读包络 npz; 传入 fps 时在加载内完成帧率校验, 不一致直接报错
+
+        校验放在 load 内: 调用方拿到 Env 就应当是可用的, 不把帧率核对留给后续取用.
+        """
         if not os.path.exists(path):
             raise AudioEnvError("找不到包络文件 %s, 先跑 scripts/audio_env.py 生成它" % path)
         with np.load(path) as z:
             data = {k: z[k] for k in z.files}
-        return cls(data)
+        env = cls(data)
+        env._validate()
+        if fps is not None:
+            env.check_fps(fps)
+        return env
 
     def _idx(self, frame):
         return max(0, min(self.frames - 1, int(frame)))
@@ -248,6 +288,18 @@ def main(argv=None):
 
     if a.fps <= 0:
         print("--fps 必须是正数, 收到 %g" % a.fps)
+        return 2
+    if a.duration is not None and a.duration <= 0:
+        print("--duration 必须是正数, 收到 %g" % a.duration)
+        return 2
+    if a.bpm is not None and a.bpm <= 0:
+        print("--bpm 必须是正数, 收到 %g" % a.bpm)
+        return 2
+    if a.meter < 1:
+        print("--meter 至少为 1")
+        return 2
+    if a.anchors < 0:
+        print("--anchors 不能为负, 收到 %d" % a.anchors)
         return 2
     try:
         x = read_mono(a.audio)

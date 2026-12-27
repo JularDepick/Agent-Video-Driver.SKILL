@@ -37,8 +37,17 @@ def load_beats(path):
     bars = d.get("bars") or []
     if len(bars) < 4:
         raise RuntimeError("beats.json 里的 bar 少于 4 个, 先确认它是不是用 beats.py 生成的")
-    starts = [float(b["start"]) for b in bars]
-    dur = float(d.get("duration") or (starts[-1] + (starts[1] - starts[0])))
+    starts = []
+    for i, b in enumerate(bars):
+        if not isinstance(b, dict) or "start" not in b:
+            raise RuntimeError("beats.json 第 %d 个 bar 缺 start 字段" % (i + 1))
+        starts.append(float(b["start"]))
+    if starts[0] < 0:
+        raise RuntimeError("beats.json 首个 bar 起点为负: %g" % starts[0])
+    if any(starts[i + 1] <= starts[i] for i in range(len(starts) - 1)):
+        raise RuntimeError("beats.json 的 bar 起点不是单调递增, 拍表已损坏")
+    span = starts[1] - starts[0]
+    dur = float(d.get("duration") or (starts[-1] + span))
     return d, starts, dur
 
 
@@ -181,6 +190,12 @@ def main():
             return 2
     if a.lens[0] < 1 or a.lens[1] < a.lens[0]:
         print("--len 要给两个整数, 且前者不大于后者")
+        return 2
+    if a.from_bar < 1:
+        print("--from 小节号至少为 1")
+        return 2
+    if a.to_bar is not None and a.to_bar < a.from_bar:
+        print("--to 不能小于 --from")
         return 2
     if not (0.0 < a.min_sim <= 1.0):
         print("--min-sim 要落在 (0, 1] 内")

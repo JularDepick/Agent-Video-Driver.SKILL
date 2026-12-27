@@ -555,7 +555,8 @@ def draw_many(count, seed=None, avoid=(), tone=None):
     r = random.Random(seed)
     picked = []
     if not tone:
-        for t in TONE_ORDER:
+        # 先保底一张轻档, 再按响, 稳补齐: 取两张候选时不能两张都落在响/稳档
+        for t in ("light", "loud", "steady"):
             if len(picked) >= count:
                 break
             same = [c for c in pool if c["tone"] == t]

@@ -19,14 +19,55 @@
 canvas.FONT_PATH 上 (theme.py 里的 FONT_* 字体键也要一起对齐).
 """
 
+import os
+
 # 缺省按 Windows 系统字体目录解析. 这些路径在 Linux 与 macOS 上通常不存在,
-# scripts/fonts.py 的三级探测 (环境变量目录 -> fc-list -> 常见安装路径) 负责补齐.
+# default_paths() 会按平台探测常见安装路径回退; 探测不到的键保留典型候选路径,
+# 由 missing_keys() 在启动校验时提前报清楚, 不拖到首个字形调用才抛 OSError.
 DEFAULT_FONTS = {
     "cnb": r"C:\Windows\Fonts\msyhbd.ttc",
     "cn": r"C:\Windows\Fonts\msyh.ttc",
     "mono": r"C:\Windows\Fonts\consolab.ttf",
     "monor": r"C:\Windows\Fonts\consola.ttf",
 }
+
+# 非 Windows 各字体键的候选文件名, 与 fonts.py 的 WANTED 同序
+_NIX_CANDIDATES = {
+    "cnb": ("NotoSansCJK-Bold.ttc", "NotoSansSC-Bold.otf", "wqy-microhei.ttc",
+            "PingFangSC-Semibold.otf"),
+    "cn": ("NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.otf", "wqy-microhei.ttc",
+           "PingFangSC-Regular.otf"),
+    "mono": ("NotoSansMono-Bold.ttf", "Menlo-Bold.ttf", "DejaVuSansMono-Bold.ttf"),
+    "monor": ("NotoSansMono-Regular.ttf", "Menlo-Regular.ttf", "DejaVuSansMono.ttf"),
+}
+
+_NIX_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts",
+             os.path.expanduser("~/.fonts"), os.path.expanduser("~/.local/share/fonts"),
+             "/Library/Fonts", "/System/Library/Fonts")
+
+
+def _nix_defaults():
+    """非 Windows 平台缺省表: 各键取第一个在常见目录里存在的候选; 都没有时给典型路径"""
+    out = {}
+    for key, pats in _NIX_CANDIDATES.items():
+        hit = None
+        for pat in pats:
+            for d in _NIX_DIRS:
+                cand = os.path.join(d, pat)
+                if os.path.exists(cand):
+                    hit = cand
+                    break
+            if hit is not None:
+                break
+        out[key] = hit or os.path.join(_NIX_DIRS[0], pats[0])
+    return out
+
+
+def default_paths():
+    """按当前平台取缺省字体表: Windows 用 DEFAULT_FONTS, 其余平台探测常见安装路径"""
+    if os.name == "nt":
+        return dict(DEFAULT_FONTS)
+    return _nix_defaults()
 
 # 字形回退链: 某个字体键缺字形时按表里的顺序往后试.
 # 写成一份而不是各处各写, 是为了让"新增字体键"只改一处.
@@ -48,18 +89,17 @@ FONT_ROLES = {
 
 def resolve(overrides=None):
     """
-    取最终字体表: 缺省表加调用方给的覆盖项
+    取最终字体表: 平台缺省表加调用方给的覆盖项
 
     overrides 是 {字体键: 路径} 字典, 通常来自 scripts/fonts.py 的探测输出.
     覆盖项里出现表里没有的新键时照样收下, 于是用户可以自定义字体而不必改本文件.
     """
-    out = dict(DEFAULT_FONTS)
+    out = default_paths()
     for k, v in (overrides or {}).items():
         out[str(k).strip()] = v
     return out
 
 
 def missing_keys(paths):
-    """返回 (paths) 里指向不存在文件的那些键, 便于体检脚本报缺字体而不是报缺字形"""
-    import os
+    """返回 paths 里指向不存在文件的那些键, 便于启动校验报缺字体而不是报缺字形"""
     return sorted(k for k, v in paths.items() if v and not os.path.exists(v))

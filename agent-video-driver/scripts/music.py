@@ -26,6 +26,10 @@
   python scripts/music.py 16 120 score_arr.wav "8" temp --arrange-file plan.txt
 
 选项 (参数名与语义与 orchestra.py 完全一致):
+  --sr N      采样率覆盖. 低内存机器上全长度 48kHz 多总线会 OOM, 降到 24000
+              先合成, 编码阶段再用 ffmpeg -ar 48000 上采样回来; 缺省用 dsp.SR
+  --chunk 秒  分段写盘: 按秒数把时间轴切段, 每段独立合成与母带后落盘, 末尾用
+              ffmpeg concat 拼接; 缺省不分段 (整条一次算)
   --arrange 表   逐小节编曲意图表, 逗号分隔, 一小节一项. 名字见打印出的图例;
                  表长于小节数时报错退出 2 并列出多余的项, 短于小节数时按
                  --arrange-fill 处理 (缺省 loop 循环, 并在打印里说明)
@@ -37,10 +41,11 @@
 
 输出目录缺省为相对当前工作目录的 audio, 目录不存在会自动建
 底层 DSP 基元统一从 dsp.py 取用, 本脚本只放音色与编排
-音区口径上与 dsp.hz 相差 60 个半音, 原因与修正办法见下方 HZ_OFFSET 处的说明
+音区口径与 dsp.hz 一致: 和弦表按标准 MIDI 号书写, 频率换算走 dsp.hz
 """
 import argparse
 import os
+import subprocess
 import sys
 from collections import namedtuple
 
@@ -52,6 +57,12 @@ from dsp import (SR, add, lp_fft, hp_fft, bp_fft, sat, reverb, make_ir,
                  fm_piano as _fm_piano)
 
 
+def _usage(msg):
+    """用法错误统一退出码 2, 与 argparse 的错误码一致, 不抛原生崩溃栈"""
+    print(msg, file=sys.stderr)
+    raise SystemExit(2)
+
+
 def _parse_args(argv):
     """前 5 个位置参数保持旧口径, 其后接选项; 选项名与 orchestra.py 逐字对齐"""
     ap = argparse.ArgumentParser(add_help=False)
@@ -60,6 +71,8 @@ def _parse_args(argv):
     ap.add_argument("outname", nargs="?", default="score.wav")
     ap.add_argument("cuts", nargs="?", default="")
     ap.add_argument("out", nargs="?", default="audio")
+    ap.add_argument("--sr", dest="sr", type=int, default=None)
+    ap.add_argument("--chunk", dest="chunk", type=float, default=0.0)
     ap.add_argument("--arrange", dest="arrange", default=None,
                     help="逐小节编曲意图表, 逗号分隔, 一小节一项, 例如 "
                          "blank,blank,intro,bed,drive,break,full,rise,out,tail; "
@@ -73,7 +86,29 @@ def _parse_args(argv):
                          "hold 把最后一小节的名字延续到结尾")
     a, unknown = ap.parse_known_args(argv)
     if unknown:
-        raise SystemExit("未知参数: %s" % " ".join(unknown))
+        _usage("未知参数: %s" % " ".join(unknown))
+    if not (a.dur > 0):
+        _usage("时长必须为正数, 收到 %g" % a.dur)
+    if not (a.bpm > 0):
+        _usage("BPM 必须为正数, 收到 %g" % a.bpm)
+    if a.sr is not None and not (8000 <= a.sr <= 192000):
+        _usage("--sr 应当落在 8000 到 192000 之间, 收到 %d" % a.sr)
+    if a.chunk is not None and a.chunk < 0:
+        _usage("--chunk 不能为负, 收到 %g" % a.chunk)
+    cuts = []
+    if a.cuts:
+        for tok in a.cuts.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            try:
+                c = float(tok)
+            except ValueError:
+                _usage("切点写法不对: %s, 应当是秒数逗号分隔" % tok)
+            if not (0.0 <= c <= a.dur):
+                _usage("切点 %.3f 超出时长 0 到 %g 秒" % (c, a.dur))
+            cuts.append(c)
+    a.cuts = cuts
     return a
 
 
@@ -81,34 +116,28 @@ _A = _parse_args(sys.argv[1:])
 DUR = _A.dur
 BPM = _A.bpm
 OUTNAME = _A.outname
+OUT = _A.out
+os.makedirs(OUT, exist_ok=True)
+if _A.sr:
+    # 低内存路线: 采样率在 import 期被覆盖, 之后所有音色与总线都按它走
+    dsp.SR = int(_A.sr)
+SR = dsp.SR
 
 BEAT = 60.0 / BPM
 BAR = 4 * BEAT
-N = int(round(SR * DUR))
-T = np.arange(N) / SR
-OUT = _A.out
-os.makedirs(OUT, exist_ok=True)
+CHUNK = float(_A.chunk or 0.0)
 
 if _A.cuts:
-    CUTS = [float(x) for x in _A.cuts.split(",")]
+    CUTS = list(_A.cuts)
 else:
     CUTS = [round(k * BAR, 4) for k in (3, 7, 11, 15, 21, 27, 33, 38, 43, 45)]
 
 rng = np.random.default_rng(20261008)
 
-# 音区口径说明 (已知缺陷, 本轮刻意保留)
-# 本模块的 hz() 以 MIDI 9 号为 440Hz 基准, dsp.hz 以 MIDI 69 号为 A4 基准, 两者相差 60 个半音
-# 而下面的和弦表是按标准 MIDI 号书写的 (48 号旁边注释写的就是根音 C3)
-# 于是按旧口径渲染时 pad 与 sub_bass 被推到 4186Hz 以上, 又被 900Hz 与 260Hz 低通滤掉
-# 全曲实际只剩底鼓与 thump 的低频加钢琴的高频叮当, 中低频几乎是空的
-# 为保持与历史产出逐样本一致, 这里用显式偏移 60 沿用旧口径
-# 若要修正: 把 HZ_OFFSET 改成 0, 并重新调母带与低频配比, 低频占比与谱心都会大幅变化
-HZ_OFFSET = 60
-
 
 def hz(semi):
-    """C4 为 0 号音的半音号转频率, 底层走 dsp.hz 加固定偏移"""
-    return dsp.hz(semi + HZ_OFFSET)
+    """标准 MIDI 半音号转频率, 基准与 dsp.hz 一致 (69 号 = A4 440Hz)"""
+    return dsp.hz(semi)
 
 
 # ---------------------------------------------------------------- 音色
@@ -428,45 +457,57 @@ def print_bar_row(bar_i, name, r, t0):
 print_arrange_plan()
 
 
-def main():
-    drums = np.zeros(N)
-    bass = np.zeros(N)
-    music = np.zeros(N)
-    fx = np.zeros(N)
+def _pad(x, n):
+    """尾部补零到 n 个采样, 对齐混响湿声长度"""
+    if len(x) < n:
+        x = np.concatenate([x, np.zeros(n - len(x))])
+    return x
+
+
+def render_segment(seg_a, seg_b):
+    """合成 [seg_a, seg_b) 一段并母带; 全片调用 render_segment(0, DUR)"""
+    seg_n = int(round((seg_b - seg_a) * SR))
+    drums = np.zeros(seg_n)
+    bass = np.zeros(seg_n)
+    music = np.zeros(seg_n)
+    fx = np.zeros(seg_n)
 
     # 有编排表时按整小节口径渲染 (末尾不足一小节的也算一节, 与 orchestra.py 一致);
     # 不给表时沿用旧口径只渲染整小节
     nbars = ARRANGE_NBARS if ARRANGE_PLAN is not None else LEGACY_NBARS
+    bar_first = int(seg_a / BAR)
+    bar_last = int(-(-seg_b // BAR))
 
-    for bar_i in range(nbars):
+    for bar_i in range(bar_first, min(nbars, bar_last)):
         t0 = bar_i * BAR
         root_semi, tones = CHORDS[bar_i % 8]
         root = hz(root_semi)
         r = row_of_bar(bar_i)
         if ARRANGE_PLAN is not None:
             print_bar_row(bar_i, intent_of_bar(bar_i), r, t0)
+        at = t0 - seg_a
 
         # pad: 每小节一个和弦, 从第 1 小节就进来
         if r.pad > 0:
             pad_f = [hz(s) for s in tones] + [hz(root_semi + 12)]
-            add(music, pad(pad_f, BAR + 1.4, r.pad * r.dyn), t0)
+            add(music, pad(pad_f, BAR + 1.4, r.pad * r.dyn), at)
 
         # 开场两枚固定钟琴: 旧口径只落在第 0 小节, 编排表里由 intro 行决定
         if r.intro > 0:
-            add(fx, bell(hz(76), 3.0, 0.16 * r.intro * r.dyn), t0 + 0.05)
-            add(fx, bell(hz(83), 3.0, 0.10 * r.intro * r.dyn), t0 + BEAT * 2)
+            add(fx, bell(hz(76), 3.0, 0.16 * r.intro * r.dyn), at + 0.05)
+            add(fx, bell(hz(83), 3.0, 0.10 * r.intro * r.dyn), at + BEAT * 2)
 
         # 低音落在 1 与 3 拍, 3 拍轻一些
         if r.bass > 0:
-            add(bass, sub_bass(root, 1.5, 0.40 * r.bass * r.dyn), t0)
-            add(bass, sub_bass(root, 1.3, 0.26 * r.bass * r.dyn), t0 + BEAT * 2)
+            add(bass, sub_bass(root, 1.5, 0.40 * r.bass * r.dyn), at)
+            add(bass, sub_bass(root, 1.3, 0.26 * r.bass * r.dyn), at + BEAT * 2)
 
         # 软底鼓与软边击: 拍位与幅度全部来自本小节的意图行, break 行的底鼓拍位为空即抽掉
         # 先落完所有底鼓再落边击, 与旧版的落音顺序一致
         for beat, ka in r.kick:
-            add(drums, soft_kick(ka * r.dyn), t0 + beat * BEAT)
+            add(drums, soft_kick(ka * r.dyn), at + beat * BEAT)
         for beat, ra in r.rim:
-            add(drums, rim(ra * r.dyn), t0 + beat * BEAT)
+            add(drums, rim(ra * r.dyn), at + beat * BEAT)
 
         # 钢琴走八分音符琶音, 1 拍与 3 拍加重
         if r.piano > 0:
@@ -477,48 +518,48 @@ def main():
                 amp = (0.55 if (k % 4 == 0) else (0.36 if k % 2 == 0 else 0.24)) * r.piano * r.dyn
                 if bar_i % 8 in (0, 4) and k == 0:
                     amp *= 1.15
-                add(music, piano(hz(semi), 1.3, amp), t0 + lb * BEAT)
+                add(music, piano(hz(semi), 1.3, amp), at + lb * BEAT)
 
         # 每 4 小节句首一枚钟琴
         if r.bell > 0:
-            add(fx, bell(hz(tones[3] + 24), 2.4, 0.09 * r.bell * r.dyn), t0 + 0.02)
+            add(fx, bell(hz(tones[3] + 24), 2.4, 0.09 * r.bell * r.dyn), at + 0.02)
 
         # 尾音: 只在小节头落一枚钟琴单音, 与 tail 行的减法配器一起构成干净收束
         if r.tail:
-            add(fx, bell(hz(tones[0] + 12), 2.6, 0.22 * r.dyn), t0 + 0.02)
+            add(fx, bell(hz(tones[0] + 12), 2.6, 0.22 * r.dyn), at + 0.02)
 
         # 电钢主奏只落在小节头与第 3 拍, 给全片添一条可跟随的线;
         # 后四小节整体抬二度是位置派生的音级形状, 两种口径共用
         if r.lead > 0:
             la = r.lead * r.dyn
             lead_semi = tones[3] + (0 if bar_i % 8 < 4 else 2)
-            add(music, fm_piano(hz(lead_semi), 1.6, la), t0)
-            add(music, fm_piano(hz(tones[2] + 12), 1.4, la * 0.8), t0 + BEAT * 2)
+            add(music, fm_piano(hz(lead_semi), 1.6, la), at)
+            add(music, fm_piano(hz(tones[2] + 12), 1.4, la * 0.8), at + BEAT * 2)
 
     # 段落转场: 切点前起 swell, 切点上落 thump 与钟琴.
     # 给了编排表时这一层照旧: 它与画面切点共用同一份数据, 不属于配器
     for i, cut in enumerate(CUTS[:-1]):
-        if cut <= 0.1:
+        if cut <= 0.1 or not (seg_a < cut <= seg_b):
             continue
-        add(fx, swell(1.9, 0.26 if i else 0.20), cut - 1.9)
-        add(fx, thump(0.50 if i else 0.40), cut)
-        add(fx, bell(hz(79 if i % 2 else 76), 2.6, 0.11), cut + 0.02)
+        add(fx, swell(1.9, 0.26 if i else 0.20), cut - 1.9 - seg_a)
+        add(fx, thump(0.50 if i else 0.40), cut - seg_a)
+        add(fx, bell(hz(79 if i % 2 else 76), 2.6, 0.11), cut + 0.02 - seg_a)
     # 结尾收束: 旧口径自动叠加, 有编排表时收尾由 out 与 tail 两行决定, 不再叠加
     if ARRANGE_PLAN is None:
-        add(fx, swell(2.4, 0.22), DUR - 3.0)
-        add(fx, thump(0.42), DUR - 2.6)
-        add(music, pad([hz(s) for s in (48, 52, 55, 59, 64)], 4.0, 0.34), DUR - 4.2)
+        add(fx, swell(2.4, 0.22), DUR - 3.0 - seg_a)
+        add(fx, thump(0.42), DUR - 2.6 - seg_a)
+        add(music, pad([hz(s) for s in (48, 52, 55, 59, 64)], 4.0, 0.34), DUR - 4.2 - seg_a)
 
     # ---- 底鼓侧链闪避: 每个底鼓点把音乐与低音压到 0.72, 50ms 内恢复
     # 闪避跟着本小节的底鼓拍位走: break 行没有底鼓, 该小节也就没有闪避
-    duck = np.ones(N)
-    for bar_i in range(nbars):
+    duck = np.ones(seg_n)
+    for bar_i in range(bar_first, min(nbars, bar_last)):
         for beat, _ka in row_of_bar(bar_i).kick:
-            i = int((bar_i * BAR + beat * BEAT) * SR)
+            i = int((bar_i * BAR + beat * BEAT - seg_a) * SR)
             m = int(0.45 * SR)
-            if i >= N:
+            if i >= seg_n:
                 continue
-            seg = np.arange(min(m, N - i)) / SR
+            seg = np.arange(min(m, seg_n - i)) / SR
             env = 0.72 + 0.28 * (1 - np.exp(-seg / 0.05))
             duck[i:i + len(seg)] = np.minimum(duck[i:i + len(seg)], env)
     music *= duck
@@ -530,6 +571,10 @@ def main():
     music_r = reverb(music, ir, 0.55)
     fx_r = reverb(fx, ir, 0.55)
     bass_r = reverb(bass, ir, 0.10)
+    wet_n = len(music_r)
+    drums = _pad(drums, wet_n)
+    bass = _pad(bass, wet_n)
+    fx = _pad(fx, wet_n)
 
     # ---- 声场: 钢琴与 fx 做毫秒级左右错位, 底鼓与低音居中共用
     def widen(x, spread):
@@ -558,11 +603,76 @@ def main():
 
     # ---- 母带链: 滤波 -> 软限幅 -> 淡入淡出 -> 归一化 -> 过采样真峰压制
     # 淡入淡出由母带链统一负责, 顺序不能调换; 归一化必须在淡入淡出之后
-    st, mrep = warm_master(st, dur=DUR, fade_in=0.8, fade_out=2.2,
+    # 分段时淡入淡出只发生在整条片的首段与末段, 中间段不加, 避免段界电平阶跃
+    fade_in = 0.8 if seg_a <= 0.0 else 0.0
+    fade_out = 2.2 if seg_b >= DUR - 1e-6 else 0.0
+    st, mrep = warm_master(st, dur=seg_b - seg_a, fade_in=fade_in, fade_out=fade_out,
                            warm_lo=220, warm_hi=900, warm=0.40,
                            cut1=3000, cut1_amt=0.45, cut2=6000, cut2_amt=0.35,
                            lpf=4600, lpf_order=3, hpf=32, true_peak=-1.0)
+    return st, mrep
 
+
+def render_chunked():
+    """
+    分段写盘: 每段独立合成后落盘, 末尾用 ffmpeg concat 拼接
+
+    切段边界优先落在切点上, 仍超过 CHUNK 的段再均分. 两段特有差异是这条低内存
+    路线的代价: 跨段长音在段界被截断, 段内混响尾音保留但不跨段; rng 序列按段
+    重新消费, 噪声层与颤音相位与整条路线听感等价, 样本不一致.
+    """
+    edges = [0.0]
+    for cu in CUTS:
+        if edges[0] < cu < DUR:
+            edges.append(cu)
+    edges.append(DUR)
+    final = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        span = b - a
+        k = max(1, int(-(-span // CHUNK)))
+        for j in range(k):
+            final.append((a + span * j / k, a + span * (j + 1) / k))
+    print("分段写盘: %d 段" % len(final))
+    tmpdir = os.path.join(OUT, "_chunks")
+    os.makedirs(tmpdir, exist_ok=True)
+    parts = []
+    try:
+        for i, (a, b) in enumerate(final):
+            st, mrep = render_segment(a, b)
+            part = os.path.join(tmpdir, "part_%03d.wav" % i)
+            write_wav(part, st)
+            parts.append(part)
+            print("  段 %d/%d  %.2f 到 %.2f 秒  已落盘" % (i + 1, len(final), a, b),
+                  flush=True)
+        lst = os.path.join(tmpdir, "list.txt")
+        with open(lst, "w", encoding="ascii") as f:
+            for p in parts:
+                f.write("file '%s'\n" % os.path.basename(p))
+        out_path = os.path.join(OUT, OUTNAME)
+        code = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
+                               "-safe", "0", "-i", lst, out_path]).returncode
+        if code != 0:
+            print("ffmpeg 拼接失败, 分段保留在 %s" % tmpdir)
+            raise SystemExit(code)
+        print("wrote", out_path, "(%d 段拼接, 段临时目录 %s)" % (len(parts), tmpdir))
+    finally:
+        if os.path.isdir(tmpdir):
+            for p in os.listdir(tmpdir):
+                try:
+                    os.remove(os.path.join(tmpdir, p))
+                except OSError:
+                    pass
+            try:
+                os.rmdir(tmpdir)
+            except OSError:
+                print("提示: 段临时目录没有清掉: %s (不影响成片)" % tmpdir)
+
+
+def main():
+    if CHUNK > 0:
+        render_chunked()
+        return
+    st, mrep = render_segment(0.0, DUR)
     path = os.path.join(OUT, OUTNAME)
     shape = write_wav(path, st)
     print("wrote", path, shape, "peak %.2f dBFS  true peak %.2f dBTP%s"

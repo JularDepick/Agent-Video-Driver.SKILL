@@ -137,18 +137,19 @@ def load_sample(path):
 load_sample.counter = 0
 
 
+# 各音色的缺省高通截止频率 Hz: 按拟音类型分档, 治低频浑浊; cue 里的 hp 字段覆盖它
+# 纸沙刷噪声床 200 到 250, 点击敲击 120 到 300, 冲击落地 35 到 40, 和弦类保留低频体
+HP_DEFAULTS = {
+    "swell": 40.0, "bloom": 40.0, "glide": 40.0, "harp": 60.0, "ding": 60.0,
+    "click": 120.0, "tick": 300.0, "paper": 250.0, "shaker": 250.0,
+    "thump": 35.0, "stamp": 40.0, "riser": 120.0, "noise_bed": 200.0,
+    "whoosh": 200.0,
+}
+
+
 def write_wav(path, st):
-    """写 pcm_s16le 立体声, st 形状 (2, n), 与 dsp.write_wav 的写法一致"""
-    d = os.path.dirname(os.path.abspath(path))
-    if d:
-        os.makedirs(d, exist_ok=True)
-    pcm = (np.clip(st, -1, 1).T * 32767).astype("<i2")
-    with wave.open(path, "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(pcm.tobytes())
-    return pcm.shape
+    """写 pcm_s16le 立体声, 实现复用 dsp.write_wav, 不另抄一份读写逻辑"""
+    return dsp.write_wav(path, st, sr=SR, sampwidth=2)
 
 
 # ----------------------------------------------------------------- 拟音基元
@@ -415,6 +416,12 @@ def load_cues(path):
         t = c.get("t", c.get("time"))
         if t is None:
             raise SfxError("音效清单 %s 第 %d 项缺 t" % (path, k + 1))
+        try:
+            t = float(t)
+        except (TypeError, ValueError):
+            raise SfxError("音效清单 %s 第 %d 项的 t 不是秒数: %r" % (path, k + 1, t))
+        if t < 0:
+            raise SfxError("音效清单 %s 第 %d 项的 t 不能为负: %g" % (path, k + 1, t))
         fn = c.get("file", c.get("path"))
         sy = c.get("synth")
         if fn is None and sy is None:
@@ -431,10 +438,28 @@ def load_cues(path):
         if sy is not None and str(sy) not in SYNTH_TABLE:
             raise SfxError("音效清单 %s 第 %d 项的 synth %s 不认识; 可用: %s"
                            % (path, k + 1, sy, synth_names()))
-        cues.append({"t": float(t), "file": resolved,
+        hp = c.get("hp")
+        if hp is not None:
+            try:
+                hp = float(hp)
+            except (TypeError, ValueError):
+                raise SfxError("音效清单 %s 第 %d 项的 hp 不是频率 Hz: %r" % (path, k + 1, hp))
+            if hp < 0:
+                raise SfxError("音效清单 %s 第 %d 项的 hp 不能为负: %g" % (path, k + 1, hp))
+        peak = c.get("peak")
+        if peak is not None:
+            try:
+                peak = float(peak)
+            except (TypeError, ValueError):
+                raise SfxError("音效清单 %s 第 %d 项的 peak 不是数值: %r" % (path, k + 1, peak))
+            if not (0.0 < peak <= 1.0):
+                raise SfxError("音效清单 %s 第 %d 项的 peak 应当落在 (0, 1], 收到 %g"
+                               % (path, k + 1, peak))
+        cues.append({"t": t, "file": resolved,
                      "file_raw": None if fn is None else str(fn),
                      "synth": None if sy is None else str(sy),
-                     "peak": c.get("peak"), "dur": c.get("dur"), "notes": c.get("notes")})
+                     "peak": peak, "dur": c.get("dur"), "notes": c.get("notes"),
+                     "hp": hp})
     return cues
 
 
@@ -527,6 +552,12 @@ def main(argv=None):
                     print("       (cue %d 的素材 %s 不存在, 回退自产拟音 %s)"
                           % (k + 1, c["file_raw"], c["synth"]))
                 raw = build_synth(c["synth"], dur=c["dur"], notes=c["notes"])
+            # 高通: cue 的 hp 优先, 否则按音色表缺省档位; 自备素材只在 cue 显式给 hp 时加
+            hp = c["hp"]
+            if hp is None and c["synth"]:
+                hp = HP_DEFAULTS.get(c["synth"], 0.0)
+            if hp and hp > 0:
+                raw = np.stack([dsp.hp_fft(ch, hp) for ch in raw])
             peak = peak_of(c)
             m = float(np.abs(raw).max())
             if m <= 0:
@@ -551,11 +582,12 @@ def main(argv=None):
         gain = a.clamp / pk
         track *= gain
     shape = write_wav(a.out, track)
+    frames, channels = shape[1], shape[0]
     print("")
     print("叠加后峰值 %.4f, %s" % (pk, "未超过 --clamp, 原样写出" if gain == 1.0
                                   else "超过 --clamp %.2f, 整轨等比缩放 %.4f 倍" % (a.clamp, gain)))
     print("已写出 %s  %d 帧 x %d 声道  = %.3f s  峰值 %.4f"
-          % (a.out, shape[0], shape[1], shape[0] / SR, float(np.abs(track).max())))
+          % (a.out, frames, channels, frames / SR, float(np.abs(track).max())))
     print("")
     print("稀疏度与静默自查:")
     for line in density_report(cues, a.duration):

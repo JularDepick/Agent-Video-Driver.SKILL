@@ -330,8 +330,13 @@ def render(cam, P, N, splat=2, ambient=0.17, key_gain=1.0, rim_gain=0.52,
     py = (iy[:, None] + offs[None, :, 1]).ravel()
     zr = np.repeat(zz, len(offs))
     lr = np.repeat(lum, len(offs))
-    wr = (np.repeat(np.asarray(weights, np.float32)[ok], len(offs))
-          if weights is not None else np.ones_like(zr))
+    # weights 先展平成一维: 机柜配方传的是与点数对齐的密度权重表,
+    # 不展平时多维下标会在布尔筛选后抛 IndexError
+    if weights is not None:
+        wt = np.asarray(weights, np.float32).reshape(-1)
+        wr = np.repeat(wt[ok], len(offs))
+    else:
+        wr = np.ones_like(zr)
 
     m = (px >= 0) & (px < w) & (py >= 0) & (py < h)
     cove = np.zeros(h * w, np.float32)

@@ -13,6 +13,54 @@ import numpy as np
 SR = 48000
 
 
+def _decode_pcm(raw, sampwidth):
+    """把 WAV 原始字节解成 float64 单声道数组, 兼容 8/16/24/32-bit"""
+    if sampwidth == 1:
+        return (np.frombuffer(raw, "<u1").astype(np.float64) - 128.0) / 128.0
+    if sampwidth == 2:
+        return np.frombuffer(raw, "<i2").astype(np.float64) / 32768.0
+    if sampwidth == 3:
+        b = np.frombuffer(raw, "<u1").reshape(-1, 3).astype(np.int32)
+        v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+        v = np.where(v >= (1 << 23), v - (1 << 24), v)
+        return v.astype(np.float64) / float(1 << 23)
+    if sampwidth == 4:
+        return np.frombuffer(raw, "<i4").astype(np.float64) / 2147483648.0
+    raise ValueError("不支持的采样位宽 %d 字节" % sampwidth)
+
+
+def _encode_pcm(x, sampwidth):
+    """把 [-1, 1] 浮点数组量化成指定位宽的 PCM 数组"""
+    if sampwidth == 1:
+        return np.clip((x * 128.0 + 128.0), 0, 255).astype("<u1")
+    if sampwidth == 2:
+        return (np.clip(x, -1, 1) * 32767).astype("<i2")
+    if sampwidth == 3:
+        v = np.clip(x, -1, 1) * float(1 << 23)
+        out = np.empty(v.shape + (3,), dtype="<u1")
+        iv = v.astype(np.int32)
+        out[..., 0] = iv & 0xFF
+        out[..., 1] = (iv >> 8) & 0xFF
+        out[..., 2] = (iv >> 16) & 0xFF
+        return out
+    if sampwidth == 4:
+        return (np.clip(x, -1, 1) * 2147483648.0).astype("<i4")
+    raise ValueError("不支持的采样位宽 %d 字节" % sampwidth)
+
+
+def read_wav(path):
+    """读 WAV, 返回 (采样率, 数组); 多声道形状 (声道, 帧), 单声道为 1-D"""
+    with wave.open(path, "rb") as w:
+        nch = w.getnchannels()
+        sw = w.getsampwidth()
+        sr = w.getframerate()
+        raw = w.readframes(w.getnframes())
+    a = _decode_pcm(raw, sw)
+    if nch > 1:
+        a = a[:len(a) - len(a) % nch].reshape(-1, nch).T
+    return float(sr), a
+
+
 def add(dst, sig, at):
     """把 sig 叠加到 dst 的 at 秒处, 超出部分自动截断"""
     n = len(dst)
@@ -78,15 +126,24 @@ def make_ir(dur=2.2, decay=0.7, cutoff=2400, order=3, rng=None):
 
 
 def reverb(x, ir, amount=0.4):
+    """
+    卷积混响: 输出长度为干声加 IR 长度减一, 湿声尾音完整保留不截断
+
+    干声在尾部补零对齐到湿声长度, 调用方若按原长度取用会丢掉尾音.
+    """
     L = len(x) + len(ir) - 1
     nfft = 1 << (L - 1).bit_length()
-    y = np.fft.irfft(np.fft.rfft(x, nfft) * np.fft.rfft(ir, nfft), nfft)[:len(x)]
-    return x + y * amount
+    y = np.fft.irfft(np.fft.rfft(x, nfft) * np.fft.rfft(ir, nfft), nfft)[:L]
+    dry = np.zeros(L)
+    dry[:len(x)] = x
+    return dry + y * amount
 
 
 def bus_compress(st, thr=0.16, power=0.55, tau=0.09):
-    """总线软压缩, 让整体电平平稳, 避免忽大忽小"""
-    env = np.abs(st).mean(axis=0)
+    """总线软压缩, 让整体电平平稳, 避免忽大忽小; 单声道与立体声都适用"""
+    two_d = np.ndim(st) > 1
+    x = np.atleast_2d(st)
+    env = np.abs(x).mean(axis=0)
     n = int(0.35 * SR)
     kern = np.exp(-np.arange(n) / (SR * tau))
     kern /= kern.sum()
@@ -95,7 +152,8 @@ def bus_compress(st, thr=0.16, power=0.55, tau=0.09):
     gain = np.ones_like(env)
     over = env > thr
     gain[over] = (thr / env[over]) ** power
-    return st * gain
+    out = x * gain
+    return out if two_d else out[0]
 
 
 def peak_db(st):
@@ -268,7 +326,8 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
                 warm_lo=220, warm_hi=900, warm=0.40,
                 cut1=3000, cut1_amt=0.45, cut2=6000, cut2_amt=0.35,
                 lpf=4600, lpf_order=3, hpf=32,
-                ceil=0.95, clip_ceil=None, true_peak=-1.0, os=4):
+                ceil=0.95, clip_ceil=None, true_peak=-1.0, os=4,
+                do_normalize=True, pre_gain=1.0):
     """
     暖调母带链, 顺序固定, 不要调换:
 
@@ -285,18 +344,30 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
     返回 (处理后的立体声, 母带报告字典)
     """
     clip_at = clip_ceil if clip_ceil else ceil * 1.5
-    L, R = st[0], st[1]
-    y = np.stack([L + warm * bp_fft(L, warm_lo, warm_hi, 2),
-                  R + warm * bp_fft(R, warm_lo, warm_hi, 2)])
-    y = y - cut1_amt * np.stack([hp_fft(y[0], cut1), hp_fft(y[1], cut1)])
-    y = y - cut2_amt * np.stack([hp_fft(y[0], cut2), hp_fft(y[1], cut2)])
-    y = y - 0.85 * np.stack([lp_fft(y[0], hpf), lp_fft(y[1], hpf)])
-    y = np.stack([lp_fft(y[0], lpf, lpf_order), lp_fft(y[1], lpf, lpf_order)])
+    two_d = np.ndim(st) > 1
+    x = np.atleast_2d(st)
+    chans = []
+    for c in x:
+        yc = c + warm * bp_fft(c, warm_lo, warm_hi, 2)
+        yc = yc - cut1_amt * hp_fft(yc, cut1)
+        yc = yc - cut2_amt * hp_fft(yc, cut2)
+        yc = yc - 0.85 * lp_fft(yc, hpf)
+        yc = lp_fft(yc, lpf, lpf_order)
+        chans.append(yc)
+    y = np.stack(chans)
     raw_peak = float(np.max(np.abs(y)))
     y = soft_clip(y, clip_at)
     y = fade_edges(y, dur=dur, fade_in=fade_in, fade_out=fade_out, curve=fade_curve)
-    y = normalize(y, ceil)
-    y, tp = true_peak_limit(y, true_peak, os)
+    y = y * pre_gain
+    if do_normalize:
+        y = normalize(y, ceil)
+        y, tp = true_peak_limit(y, true_peak, os)
+    else:
+        # 分段路线不各自归一化: 各段共用整片增益, 只做天花板削波保护, 避免段界电平阶跃
+        y = np.clip(y, -ceil, ceil)
+        tp = true_peak_db(y, os)
+    if not two_d:
+        y = y[0]
     report = {
         "samples": int(y.shape[-1]),
         "raw_peak_db": round(20.0 * math.log10(max(raw_peak, 1e-12)), 2),
@@ -308,11 +379,25 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
     return y, report
 
 
-def write_wav(path, st):
-    pcm = (np.clip(st, -1, 1).T * 32767).astype("<i2")
+def write_wav(path, st, sr=None, sampwidth=2):
+    """
+    统一 WAV 写出: 兼容单/多声道与 8/16/24/32-bit
+
+    st 为 1-D 写单声道, 形状 (声道, 帧) 按声道数写; sr 缺省取 dsp.SR.
+    返回 (声道数, 帧数); 单声道声道数为 1.
+    """
+    sr = sr or SR
+    two_d = np.ndim(st) > 1
+    x = np.atleast_2d(st)
+    pcm = _encode_pcm(x, sampwidth)
+    # wave 帧数据按帧交错排列, 编码出的 (声道, 帧) 要转回 (帧, 声道) 再落字节
+    if pcm.ndim == 3:
+        pcm = pcm.transpose(1, 0, 2)
+    else:
+        pcm = pcm.T
     with wave.open(path, "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(SR)
+        w.setnchannels(x.shape[0])
+        w.setsampwidth(sampwidth)
+        w.setframerate(int(round(sr)))
         w.writeframes(pcm.tobytes())
-    return pcm.shape
+    return x.shape[0], x.shape[1]

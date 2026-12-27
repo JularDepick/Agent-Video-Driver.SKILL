@@ -365,8 +365,14 @@ def main():
     if a.meter < 1:
         print("--meter 至少为 1")
         return 2
+    if a.min_bpm <= 0 or a.max_bpm <= 0:
+        print("--min-bpm 与 --max-bpm 必须为正数")
+        return 2
     if a.min_bpm >= a.max_bpm:
         print("--min-bpm 必须小于 --max-bpm")
+        return 2
+    if a.bpm is not None and a.bpm <= 0:
+        print("--bpm 必须为正数, 收到 %g" % a.bpm)
         return 2
 
     try:
@@ -380,11 +386,19 @@ def main():
     if len(mono) < NFFT * 2:
         print("音频太短, 至少需要 %.2f 秒" % (NFFT * 2 / sr))
         return 2
+    mono_rms = math.sqrt(float((mono ** 2).mean()))
+    if mono_rms < 1e-4:
+        print("音频几乎全是静音 (RMS %.2e), 无法分析拍表" % mono_rms)
+        return 2
 
     d = len(mono) / sr
     times, flux, low, rms = features(mono, sr)
     fps = sr / HOP
     env = onset_env(flux, sr)
+    if float(env.max()) < ONSET_MIN:
+        print("音频缺少可辨识的节奏起音 (包络峰值 %.2f), 无法稳定推出拍表; "
+              "请确认素材有没有节奏层" % float(env.max()))
+        return 2
 
     if a.bpm:
         bpm, ac_peak, src = float(a.bpm), 0.0, "given"
@@ -395,9 +409,17 @@ def main():
     phase = search_phase(env, times, fps, period)
     pts, fit = fit_grid(env, times, fps, phase, period)
     if fit:
-        bpm = fit["bpm"]
-        first = fit["first_beat"]
-        period = 60.0 / bpm
+        if src == "given":
+            # 显式给定的 BPM 不被后续拟合覆写, 只用拟合截距修正首拍相位
+            first = fit["first_beat"]
+        else:
+            bpm = fit["bpm"]
+            first = fit["first_beat"]
+            period = 60.0 / bpm
+    elif len(pts) < FIT_MIN_POINTS:
+        print("起音点只有 %d 个 (少于 %d 个), 拟合不出稳定拍表, 请检查音频节奏"
+              % (len(pts), FIT_MIN_POINTS))
+        return 2
     else:
         first = phase
     beats, ks = beat_list(first, period, float(times[-1]))

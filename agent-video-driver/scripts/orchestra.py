@@ -51,6 +51,12 @@ import dsp
 from dsp import SR, add, lp_fft, hp_fft, bp_fft, sat, hz, reverb, make_ir, bus_compress, warm_master, write_wav
 
 
+def _usage(msg):
+    """用法错误统一退出码 2, 与 argparse 的错误码一致, 不抛原生崩溃栈"""
+    print(msg, file=sys.stderr)
+    raise SystemExit(2)
+
+
 def _parse_args(argv):
     """前 5 个位置参数保持旧口径, 其后接选项; 兼容直接运行与被 import"""
     ap = argparse.ArgumentParser(add_help=False)
@@ -74,7 +80,29 @@ def _parse_args(argv):
                          "hold 把最后一小节的名字延续到结尾")
     a, unknown = ap.parse_known_args(argv)
     if unknown:
-        raise SystemExit("未知参数: %s" % " ".join(unknown))
+        _usage("未知参数: %s" % " ".join(unknown))
+    if not (a.dur > 0):
+        _usage("时长必须为正数, 收到 %g" % a.dur)
+    if not (a.bpm > 0):
+        _usage("BPM 必须为正数, 收到 %g" % a.bpm)
+    if a.sr is not None and not (8000 <= a.sr <= 192000):
+        _usage("--sr 应当落在 8000 到 192000 之间, 收到 %d" % a.sr)
+    if a.chunk is not None and a.chunk < 0:
+        _usage("--chunk 不能为负, 收到 %g" % a.chunk)
+    cuts = []
+    if a.cuts:
+        for tok in a.cuts.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            try:
+                c = float(tok)
+            except ValueError:
+                _usage("切点写法不对: %s, 应当是秒数逗号分隔" % tok)
+            if not (0.0 <= c <= a.dur):
+                _usage("切点 %.3f 超出时长 0 到 %g 秒" % (c, a.dur))
+            cuts.append(c)
+    a.cuts = cuts
     return a
 
 
@@ -94,7 +122,7 @@ SR = dsp.SR
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 if _A.cuts:
-    CUTS = [float(x) for x in _A.cuts.split(",")]
+    CUTS = list(_A.cuts)
 else:
     CUTS = [round(k * BAR, 4) for k in (3, 7, 11, 15, 21, 27, 33, 38, 43)]
 CHUNK = float(_A.chunk or 0.0)
@@ -513,7 +541,7 @@ def main():
     if CHUNK > 0:
         render_chunked()
         return
-    st = render_master(0.0, DUR)
+    st, _ = master_segment(render_raw(0.0, DUR), 0.0, DUR, normalize=True)
     path = os.path.join(OUT, OUTNAME)
     shape = write_wav(path, st)
     print("wrote", path, shape, "peak %.2f dBFS  true peak %.2f dBTP%s"
@@ -523,13 +551,13 @@ def main():
 
 def render_chunked():
     """
-    分段写盘: 每段独立合成与母带, 落盘成 wav 后用 ffmpeg concat 拼接
+    分段写盘: 每段独立合成, 共用整片增益后落盘, 末尾用 ffmpeg concat 拼接
 
     切段边界优先落在切点上 (切点两侧的力度弧线与滚镲各归各段, 不会截半), 段太长时
     按 CHUNK 再细分; 段与段是不同 ffmpeg 进程的输出, 采样率与声道一致, 拼接无损.
-    两处分段特有差异, 是这条低内存路线的代价, 文档要向用户写明:
-    1 跨段长音 (BAR+0.8 的弦乐, BAR+1.6 的合唱) 在段界被截断, 段尾的衰减尾巴丢了;
-      细分段时每段都要独立淡入淡出才不出咔声, 但那样接缝感比整条明显
+    各段不再按自身峰值独立归一化: 先扫一遍取整片最大峰值, 再用同一增益回抬, 段界
+    不出现电平阶跃. 两处分段特有差异是这条低内存路线的代价, 文档要向用户写明:
+    1 跨段长音 (BAR+0.8 的弦乐, BAR+1.6 的合唱) 在段界被截断, 段尾的衰减尾巴丢了
     2 rng 序列按段重新消费, 噪声层与颤音相位与整条路线不同 (听感等价, 样本不一致)
     """
     edges = [0.0]
@@ -545,6 +573,12 @@ def render_chunked():
         for j in range(k):
             final.append((a + span * j / k, a + span * (j + 1) / k))
     print("分段写盘: %d 段" % len(final))
+    # 第一遍: 只取各段原始峰值, 算整片共用增益, 不在此归一化
+    global_peak = 0.0
+    for a, b in final:
+        seg = render_raw(a, b)
+        global_peak = max(global_peak, float(np.max(np.abs(seg))))
+    common_gain = min(1.0, 0.95 / max(global_peak, 1e-9))
     # 不用 tempfile.mkdtemp: 它建出的目录在部分沙箱下拒绝写入文件, 用确定性目录更稳
     tmpdir = os.path.join(OUT, "_chunks")
     if os.path.isdir(tmpdir):
@@ -558,7 +592,8 @@ def render_chunked():
     parts = []
     try:
         for i, (a, b) in enumerate(final):
-            st = render_master(a, b)
+            st, _ = master_segment(render_raw(a, b), a, b,
+                                   normalize=False, gain=common_gain)
             part = os.path.join(tmpdir, "part_%03d.wav" % i)
             write_wav(part, st)
             parts.append(part)
@@ -592,12 +627,12 @@ def render_chunked():
 _LAST_REPORT = {"peak_db": 0.0, "true_peak_db": 0.0, "true_peak_ok": True}
 
 
-def render_master(seg_a, seg_b):
+def render_raw(seg_a, seg_b):
     """
-    合成 [seg_a, seg_b) 一段并母带; seg 覆盖全片时就是原整条路线
+    合成 [seg_a, seg_b) 一段的原始总线 (压缩之后, 母带归一化之前)
 
-    原来的 main() 主体搬到这里: 全片调用 render_master(0, DUR) 行为与旧版完全一致,
-    分段时每段独立跑同一条链, 时间参数全部用绝对秒, 所以各段拼起来与整条等价
+    时间参数全部用绝对秒; 母带链由 master_segment 统一负责, 整条与分段共用同一份
+    增益口径, 分段不再各自归一化, 保证段界不出现电平阶跃
     """
     seg_n = int(round((seg_b - seg_a) * SR))
     strings_b = np.zeros(seg_n)
@@ -765,17 +800,24 @@ def render_master(seg_a, seg_b):
     st = np.stack([left, right])
     # 时间常数必须远大于打击瞬态, 否则压缩器会把拍点压平, 卡点全毁
     st = bus_compress(st, thr=0.22, power=0.50, tau=0.45)
-    # 母带链内部顺序固定: 滤波 -> 软限幅 -> 淡入淡出 -> 归一化 -> 过采样真峰压制
-    # 淡入淡出不再写在这里, 由母带链统一负责, 顺序错了整首会偏轻;
-    # 分段时淡入淡出只允许发生在整条片的首段与末段, 由 seg_a/seg_b 控制.
-    # 中间段不加淡入淡出: 段界的音频内容是连续编排的, 拼接后与整条同听感
+    return st
+
+
+def master_segment(st, seg_a, seg_b, normalize=True, gain=1.0):
+    """
+    母带链: 滤波 -> 软限幅 -> 淡入淡出 -> (归一化 -> 过采样真峰压制)
+
+    整条路线 normalize=True, 走完整归一化与真峰压制; 分段路线 normalize=False,
+    各段共用整片增益 gain, 不再各自按自身峰值归一化, 避免段界电平阶跃.
+    分段时淡入淡出只发生在整条片的首段与末段, 中间段不加.
+    """
     fade_in = 1.0 if seg_a <= 0.0 else 0.0
     fade_out = 2.4 if seg_b >= DUR - 1e-6 else 0.0
     st, mrep = warm_master(st, dur=seg_b - seg_a, fade_in=fade_in, fade_out=fade_out,
                            warm=0.42, cut1_amt=0.28, cut2_amt=0.22, lpf=6000,
-                           true_peak=-1.0)
+                           true_peak=-1.0, do_normalize=normalize, pre_gain=gain)
     _LAST_REPORT.update(mrep)
-    return st
+    return st, mrep
 
 
 if __name__ == "__main__":

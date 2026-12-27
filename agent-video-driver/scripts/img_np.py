@@ -110,9 +110,21 @@ def _rank_filter(a, r, keep_max):
         return out
     op = np.maximum if keep_max else np.minimum
     for axis in (0, 1):
-        for d in range(1, r + 1):
-            out = op(out, _shift(out, d, axis))
-            out = op(out, _shift(out, -d, axis))
+        n = out.shape[axis]
+        # 每条轴只补一次边, 偏移邻域从补好的数组上切片取,
+        # 不再每个偏移都 pad 加拷贝一整幅
+        pad = [(0, 0)] * out.ndim
+        pad[axis] = (r, r)
+        p = np.pad(out, pad, mode="edge")
+        sl = [slice(None)] * out.ndim
+        acc = None
+        for d in range(0, r + 1):
+            signs = (1,) if d == 0 else (1, -1)
+            for sign in signs:
+                sl[axis] = slice(r + sign * d, r + sign * d + n)
+                neigh = p[tuple(sl)]
+                acc = neigh if acc is None else op(acc, neigh)
+        out = acc
     return out
 
 

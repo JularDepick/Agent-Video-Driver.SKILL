@@ -62,8 +62,9 @@ def fc_list_map():
     try:
         p = subprocess.run([exe, "-f", "%{file}\n"], capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=15)
-        out = (p.stdout or "").split()
-        return {os.path.basename(x).lower(): x for x in out if x.strip()}
+        # 按行解析: 路径可以含空格, split() 会把含空格的字体路径截断
+        out = [x.strip() for x in (p.stdout or "").splitlines() if x.strip()]
+        return {os.path.basename(x).lower(): x for x in out}
     except Exception:
         return {}
 

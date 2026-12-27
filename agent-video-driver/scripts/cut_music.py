@@ -31,6 +31,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import dsp
+
 TMP_NAME = "cut_music_tmp_%d.wav" % os.getpid()
 
 
@@ -133,7 +135,11 @@ def crossfade_tail(out, pre, k):
         pre = np.concatenate([np.zeros((k - len(pre), out.shape[1])), pre], axis=0)
     pre = pre[-k:]
     w = np.linspace(0.0, 1.0, k, endpoint=False)[:, None]
-    out[-k:] = out[-k:] * np.cos(w * np.pi / 2) + pre * np.sin(w * np.pi / 2)
+    mixed = out[-k:] * np.cos(w * np.pi / 2) + pre * np.sin(w * np.pi / 2)
+    # 交叉淡化两侧相加可能顶过 ±1, 先 tanh 膝软限幅保护, 不在写盘时硬削波
+    if float(np.max(np.abs(mixed))) > 1.0:
+        mixed = dsp.soft_clip(mixed, 0.95)
+    out[-k:] = mixed
     return out
 
 
@@ -167,6 +173,16 @@ def main():
         sr, src = read_audio(a.audio)
     except Exception as e:
         print("读输入失败: %s" % e)
+        return 2
+
+    src_dur = len(src) / sr
+    tol = max(0.25, dur * 0.02)
+    if abs(src_dur - dur) > tol:
+        print("时长不一致: 源音频 %.3f s, beats.json %.3f s (容差 %.2f s), "
+              "两者不是同一份素材, 请用同一份音频重跑 beats.py" % (src_dur, dur, tol))
+        return 2
+    if starts[-1] > src_dur + 1e-6:
+        print("拍表最后一个小节起点 %.3f s 超出源音频长度 %.3f s" % (starts[-1], src_dur))
         return 2
 
     nb = len(starts)
@@ -203,6 +219,9 @@ def main():
         out = crossfade_tail(out, pre, k)
         out = np.concatenate([out, pieces[n]], axis=0)
 
+    # 整片最终峰值再过一次软限幅保护, 防止拼接累积出削波
+    if float(np.max(np.abs(out))) > 0.99:
+        out = dsp.soft_clip(out, 0.95)
     write_audio(a.out, sr, out)
     print("wrote %s  %.3f s  %d 采样  峰值 %.3f"
           % (a.out, len(out) / sr, len(out), float(np.max(np.abs(out)))))

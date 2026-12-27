@@ -80,8 +80,11 @@ def footer_y():
 # 字体路径表取自 font_paths.py: 字形体检 (check_text) 与版面体检 (check_layout)
 # 必须与渲染用同一张表, 否则"体检说缺字形, 渲染却正常"这类假警报无法排查.
 # 跨平台时用 scripts/fonts.py 探测后覆盖这张表, 见该脚本的输出格式
-FONT_PATH = dict(_font_paths.DEFAULT_FONTS)
-_fc = {}
+FONT_PATH = dict(_font_paths.default_paths())
+# 已加载字体缓存: 原先 _fc 与 _gf 两套并存, 同一份字体会被加载两遍, 合并为一份
+_font_cache = {}
+# 兼容旧引用: 外部若按旧名取缓存, 落到同一份上
+_fc = _gf = _font_cache
 BG = None
 
 # ----------------------------------------------------------------- 字形回退
@@ -99,7 +102,6 @@ PUA_CHAR = "\ue000"
 _glyph_cache = {}
 _tofu_cache = {}
 _plan_cache = {}
-_gf = {}
 # 逐字排版结果缓存: (字符串, 字体键, 字号, 字距) -> (逐字偏移与宽度, 总宽)
 _layout_cache = {}
 # 字高带缓存: (字体键, 字号) -> (相对基线的上偏移, 下偏移)
@@ -108,10 +110,10 @@ _cap_cache = {}
 
 def _font_of(kind, size):
     key = (kind, int(size))
-    f = _gf.get(key)
+    f = _font_cache.get(key)
     if f is None:
         f = ImageFont.truetype(FONT_PATH[kind], max(6, int(size)))
-        _gf[key] = f
+        _font_cache[key] = f
     return f
 
 
@@ -207,12 +209,10 @@ def _char_layout(s, kind, size, track=0.0):
     x = 0.0
     for t, k in text_plan(s, kind):
         f = F(k, fs)
-        prev = 0.0
-        for i, ch in enumerate(t):
-            cur = f.getlength(t[:i + 1])
-            w = cur - prev
+        for ch in t:
+            # 逐字取 advance 增量累加: 此前每字都对前缀串 getlength, 长串是 O(N^2)
+            w = f.getlength(ch)
             items.append((ch, k, x / SS, w / SS))
-            prev = cur
             x += w + adv
     total = (x - adv) / SS if items else 0.0
     out = (tuple(items), total)
@@ -308,22 +308,74 @@ def audit_report(title=""):
     return AUDIT.report(title)
 
 
+def _invalidate_caches():
+    """重配后清空与画幅/字体/图片相关的缓存, 避免跨场景复用解释器时贴旧背景旧字体"""
+    global BG
+    BG = None
+    _font_cache.clear()
+    _glyph_cache.clear()
+    _tofu_cache.clear()
+    _plan_cache.clear()
+    _layout_cache.clear()
+    _cap_cache.clear()
+    _img_cache.clear()
+    _bt.clear()
+    _bloom_resized.clear()
+
+
 def configure(**kw):
     """
     覆盖全局配置, 典型调用
       canvas.configure(BPM=100, DUR=108.0, CUTS=[...], FRAMES=r"...", FONT_PATH={...})
-    覆盖 W 或 H 时数学原点 OX/OY 自动落到新画幅中点; 覆盖 BPM 时拍长与小节长自动重派生
+    覆盖 W 或 H 时数学原点 OX/OY 自动落到新画幅中点; 覆盖 BPM 时拍长与小节长自动重派生.
+    非法取值(非正画幅/拍长/帧率, 或指向不存在文件的字体键)在这里就报清楚, 不拖到首帧绘制.
     """
     g = globals()
     for k in kw:
         if k not in g:
             raise KeyError("unknown canvas config: %s" % k)
+
+    def _positive(name, v):
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            raise ValueError("%s 必须是正数, 收到 %r" % (name, v))
+        if not fv > 0:
+            raise ValueError("%s 必须大于 0, 收到 %r" % (name, v))
+        return fv
+
+    if "W" in kw:
+        _positive("W", kw["W"])
+    if "H" in kw:
+        _positive("H", kw["H"])
+    if "FPS" in kw:
+        _positive("FPS", kw["FPS"])
+    if "BPM" in kw:
+        _positive("BPM", kw["BPM"])
+    if "DUR" in kw:
+        try:
+            dv = float(kw["DUR"])
+        except (TypeError, ValueError):
+            raise ValueError("DUR 必须是非负数字, 收到 %r" % kw["DUR"])
+        if dv < 0:
+            raise ValueError("DUR 不能为负, 收到 %r" % kw["DUR"])
+    if "FONT_PATH" in kw:
+        fp = kw["FONT_PATH"]
+        if not isinstance(fp, dict):
+            raise ValueError("FONT_PATH 必须是 {字体键: 路径} 字典, 收到 %r" % type(fp).__name__)
+        missing = _font_paths.missing_keys(fp)
+        if missing:
+            raise FileNotFoundError(
+                "FONT_PATH 里这些键指向不存在的文件: %s; 先跑 scripts/fonts.py 探测可用字体"
+                % ", ".join(missing))
+
     g.update(kw)
     if "W" in kw or "H" in kw:
         g["OX"], g["OY"] = g["W"] / 2.0, g["H"] / 2.0
     if "BPM" in kw:
         g["BEAT"] = 60.0 / float(kw["BPM"])
         g["BAR"] = 4 * g["BEAT"]
+    _invalidate_caches()
     return g
 
 
@@ -345,10 +397,10 @@ def nframes():
 
 def F(kind, size):
     key = (kind, int(size))
-    f = _fc.get(key)
+    f = _font_cache.get(key)
     if f is None:
         f = ImageFont.truetype(FONT_PATH[kind], max(6, int(size)))
-        _fc[key] = f
+        _font_cache[key] = f
     return f
 
 
@@ -559,6 +611,12 @@ def mix(c1, c2, t):
     return tuple(out)
 
 
+def _fill(color, alpha):
+    """归一化绘制填充色: 三元组补 alpha, 四元组替换 alpha; 返回 RGBA 元组"""
+    a = int(round(255 * clamp(alpha)))
+    return (int(color[0]), int(color[1]), int(color[2]), a)
+
+
 def _bbox(mask):
     """布尔或浮点遮罩的非空包围盒, 返回 (y0, y1, x0, x1); 全空时返回 None"""
     if not mask.any():
@@ -679,6 +737,8 @@ class C:
             w, h = self.img.size
         else:
             w, h = int(size[0]), int(size[1])
+        if w < 1 or h < 1:
+            raise ValueError("begin(size) 的缓冲宽高必须为正整数, 收到 %r" % (size,))
         layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         self._layers.append((self.img, self.d, layer, ImageDraw.Draw(layer, "RGBA")))
         self.img = layer
@@ -691,6 +751,15 @@ class C:
         """当前正在渲的帧号 (由 render_frame 设置); 没在渲时返回 None"""
         return getattr(self, "_frame_idx", None)
 
+    @staticmethod
+    def _align_layer(base, layer):
+        """小缓冲层合回底板前对齐到底板尺寸: 不足的角落补透明, 否则 alpha_composite 会报错"""
+        if layer.size == base.size:
+            return layer
+        full = Image.new("RGBA", base.size, (0, 0, 0, 0))
+        full.paste(layer, (0, 0), layer)
+        return full
+
     def settle_layers(self, warn=True):
         """
         收掉所有遗留的层, 返回收掉的层数.
@@ -702,6 +771,7 @@ class C:
         n = len(self._layers)
         while self._layers:
             base, _d, layer, _ld = self._layers.pop()
+            layer = self._align_layer(base, layer)
             merged = base.convert("RGBA")
             merged.alpha_composite(layer)
             self.img = merged.convert("RGB")
@@ -725,6 +795,7 @@ class C:
         if not self._layers:
             return
         base, _d, layer, _ld = self._layers.pop()
+        layer = self._align_layer(base, layer)
         if alpha < 0.995:
             layer = layer.point(lambda v: int(v * clamp(alpha)))
         if mode == "multiply":
@@ -761,9 +832,9 @@ class C:
         return max(1, int(round(w * SS * self.zoom)))
 
     def line(self, p0, p1, color, w=2.0, alpha=1.0):
-        if alpha <= 0.004:
+        if alpha <= 0.004 or w <= 0:
             return
-        self.d.line([self.P(*p0), self.P(*p1)], fill=color + (int(255 * clamp(alpha)),), width=self.pw(w))
+        self.d.line([self.P(*p0), self.P(*p1)], fill=_fill(color, alpha), width=self.pw(w))
 
     def gline(self, p0, p1, color, w=2.0, alpha=1.0, glow=1.0):
         if glow > 0:
@@ -772,18 +843,20 @@ class C:
         self.line(p0, p1, color, w, alpha)
 
     def poly(self, pts, color, alpha=1.0, outline=None, ow=1.0, oalpha=1.0):
+        if not pts:
+            return
         pp = [self.P(*p) for p in pts]
         if color is not None and alpha > 0.004:
-            self.d.polygon(pp, fill=color + (int(255 * clamp(alpha)),))
-        if outline is not None and oalpha > 0.004:
-            self.d.line(pp + [pp[0]], fill=outline + (int(255 * clamp(oalpha)),), width=self.pw(ow), joint="curve")
+            self.d.polygon(pp, fill=_fill(color, alpha))
+        if outline is not None and oalpha > 0.004 and ow > 0:
+            self.d.line(pp + [pp[0]], fill=_fill(outline, oalpha), width=self.pw(ow), joint="curve")
 
     def disc(self, p, r, color, alpha=1.0):
-        if alpha <= 0.004:
+        if alpha <= 0.004 or r <= 0:
             return
         x, y = self.P(*p)
         rr = r * SS * self.zoom
-        self.d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=color + (int(255 * clamp(alpha)),))
+        self.d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=_fill(color, alpha))
 
     def gdisc(self, p, r, color, alpha=1.0, glow=1.0):
         if glow > 0:
@@ -792,27 +865,34 @@ class C:
         self.disc(p, r, color, alpha)
 
     def ring(self, p, r, color, w=2.0, alpha=1.0):
-        if alpha <= 0.004:
+        if alpha <= 0.004 or r <= 0 or w <= 0:
             return
         x, y = self.P(*p)
         rr = r * SS * self.zoom
         self.d.ellipse([x - rr, y - rr, x + rr, y + rr],
-                       outline=color + (int(255 * clamp(alpha)),), width=self.pw(w))
+                       outline=_fill(color, alpha), width=self.pw(w))
 
     def rrect(self, box, r, fill=None, falpha=1.0, outline=None, ow=1.5, oalpha=1.0):
         x0, y0, x1, y1 = box
         rad = max(1, int(r * SS * self.zoom))
         self.d.rounded_rectangle(
             [self.P(x0, y0), self.P(x1, y1)], radius=rad,
-            fill=(fill + (int(255 * clamp(falpha)),)) if fill else None,
-            outline=(outline + (int(255 * clamp(oalpha)),)) if outline else None,
-            width=self.pw(ow) if outline else 0)
+            fill=_fill(fill, falpha) if fill else None,
+            outline=_fill(outline, oalpha) if outline and ow > 0 else None,
+            width=self.pw(ow) if outline and ow > 0 else 0)
 
     def dashed(self, p0, p1, color, w=2.0, dash=14.0, gap=10.0, alpha=1.0, offset=0.0, glow=0.0):
         x0, y0 = p0
         x1, y1 = p1
         L = math.hypot(x1 - x0, y1 - y0)
-        if L < 1e-6 or alpha <= 0.004:
+        if L < 1e-6 or alpha <= 0.004 or w <= 0:
+            return
+        # dash 或 gap 非正时步长不前进, while 会死循环; 退化成一条实线
+        if dash <= 0 or gap <= 0:
+            if glow > 0:
+                self.gline((x0, y0), (x1, y1), color, w, alpha, glow)
+            else:
+                self.line((x0, y0), (x1, y1), color, w, alpha)
             return
         ux, uy = (x1 - x0) / L, (y1 - y0) / L
         s = -(offset % (dash + gap))
@@ -850,13 +930,15 @@ class C:
         self.poly(pts, color, alpha)
 
     def arc(self, center, r, a0, a1, color, w=3.0, alpha=1.0, glow=0.0):
+        if alpha <= 0.004 or r <= 0 or w <= 0:
+            return
         cx, cy = self.P(*center)
         rr = r * SS * self.zoom
         box = [cx - rr, cy - rr, cx + rr, cy + rr]
         if glow > 0:
             for k, a in ((3.0, 0.08), (1.8, 0.13)):
-                self.d.arc(box, a0, a1, fill=color + (int(255 * clamp(alpha * a * glow)),), width=self.pw(w * k))
-        self.d.arc(box, a0, a1, fill=color + (int(255 * clamp(alpha)),), width=self.pw(w))
+                self.d.arc(box, a0, a1, fill=_fill(color, alpha * a * glow), width=self.pw(w * k))
+        self.d.arc(box, a0, a1, fill=_fill(color, alpha), width=self.pw(w))
 
     def wash(self, a, color=None):
         """
@@ -869,7 +951,7 @@ class C:
         if a <= 0.004:
             return
         col = color if color is not None else LIGHT_PLATE
-        self.d.rectangle([0, 0, W * SS, H * SS], fill=col + (int(255 * clamp(a)),))
+        self.d.rectangle([0, 0, W * SS, H * SS], fill=_fill(col, a))
 
     def cloud(self, cov, lum, color=(200, 220, 255), alpha=1.0, depth=None, fog=0.0):
         """
@@ -964,7 +1046,7 @@ class C:
         """
         if alpha <= 0.004 or not runs:
             return
-        fill = color + (int(255 * clamp(alpha)),)
+        fill = _fill(color, alpha)
         width = self.pw(w)
         for pts in runs:
             if len(pts) < 2:
@@ -993,7 +1075,13 @@ class C:
         if d < 6:
             return
         d = min(d, 1600)
-        tile = bloom_tile(color).resize((d, d), Image.BILINEAR)
+        bkey = (tuple(color[:3]), d)
+        tile = _bloom_resized.get(bkey)
+        if tile is None:
+            tile = bloom_tile(color).resize((d, d), Image.BILINEAR)
+            if len(_bloom_resized) >= _BLOOM_CACHE_MAX:
+                _bloom_resized.clear()
+            _bloom_resized[bkey] = tile
         if alpha < 0.995:
             tile = tile.point(lambda v: int(v * alpha))
         x, y = int(cp[0] * SS), int(cp[1] * SS)
@@ -1026,8 +1114,8 @@ class C:
           outline/ow/oalpha  框线, 与 rrect 的同名参数同一套语义
 
         坐标一律设计 px, 与其余绘图 API 相同; 超采样倍率在这里自动处理, 调用方
-        不要自己乘 SS. 贴进来的内容不受 check_layout 的容器档检查 (它只抽文字
-        调用), 所以贴图框的越界要自己核, 或用 --safe-margin 统一给安全边距.
+        不要自己乘 SS. check_layout 只抽文字调用, 不抽贴图框这类容器, 所以贴图框
+        的越界要自己核, 或用 --safe-margin 统一给安全边距.
 
         带 alpha 的 PNG 原样保留透明; JPEG 这类无透明通道的格式按 alpha 整体调不透明.
         """
@@ -1114,8 +1202,20 @@ class C:
         if total <= 1e-6:
             return
         target = total * upto
+        # 先按总长截断到 upto 对应的端点; 虚线分支此前绕过 upto 整条一次画完,
+        # 与"按总长生长"相反, 这里统一只画到截断端点
+        acc = 0.0
+        q = pts[-1]
+        for i, L in enumerate(segs):
+            if acc + L >= target:
+                f = (target - acc) / L if L > 1e-9 else 0.0
+                ax, ay = pts[i]
+                bx, by = pts[i + 1]
+                q = (ax + (bx - ax) * f, ay + (by - ay) * f)
+                break
+            acc += L
         if dash is not None:
-            self.dashed(pts[0], pts[-1], color, w, dash[0], dash[1], alpha, glow=glow)
+            self.dashed(pts[0], q, color, w, dash[0], dash[1], alpha, glow=glow)
             return
         acc = 0.0
         for i, L in enumerate(segs):
@@ -1149,7 +1249,7 @@ class C:
         runs = text_plan(s, kind)
         if AUDIT is not None:
             AUDIT.record(s, kind, runs)
-        fill = color + (int(255 * clamp(alpha)),)
+        fill = _fill(color, alpha)
         if track == 0.0 and len(runs) == 1 and runs[0][1] == kind:
             self.d.text(self.P(*p), s, font=F(kind, size * SS * self.zoom),
                         fill=fill, anchor=anchor)
@@ -1224,17 +1324,21 @@ class C:
 
 # ----------------------------------------------------------------- background
 _bt = {}
+# 按半径重采样后的光晕块缓存: 键是 (颜色, 边长), 避免同一半径每帧重复 resize
+_bloom_resized = {}
+_BLOOM_CACHE_MAX = 24
 
 
 def bloom_tile(color, size=256):
-    key = (color, size)
+    rgb = tuple(color[:3])
+    key = (rgb, size)
     t = _bt.get(key)
     if t is None:
         yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
         d = np.sqrt((xx - size / 2) ** 2 + (yy - size / 2) ** 2) / (size / 2)
         a = np.clip(1.0 - d, 0, 1) ** 2.4
         arr = np.zeros((size, size, 3), np.uint8)
-        for k, ch in enumerate(color):
+        for k, ch in enumerate(rgb):
             arr[..., k] = np.clip(ch * a, 0, 255).astype(np.uint8)
         t = Image.fromarray(arr, "RGB")
         _bt[key] = t
@@ -1504,7 +1608,7 @@ def cut_flash(c, t, cuts=None, dur=0.11, peak=128, color=(190, 240, 255)):
         dt = t - cu
         if 0 <= dt < dur:
             a = (1 - dt / dur) ** 1.6
-            c.d.rectangle([0, 0, W * SS, H * SS], fill=color + (int(peak * a),))
+            c.d.rectangle([0, 0, W * SS, H * SS], fill=_fill(color, a * peak / 255.0))
             break
 
 
@@ -1517,11 +1621,6 @@ def camera_settle(t, cuts=None, amount=0.05, tau=0.22, drift=0.0):
     if drift:
         z *= 1.0 + drift * (t / DUR)
     return z
-
-
-def fade_to_black(c, a):
-    if a > 0.004:
-        c.d.rectangle([0, 0, W * SS, H * SS], fill=(0, 0, 0, int(255 * clamp(a))))
 
 
 # ----------------------------------------------------------------- 渲染驱动

@@ -145,7 +145,10 @@ def cached_dot_field(w, h, cell=9.0, angle=15.0):
     if d is None:
         d = dot_field(w, h, cell=cell, angle=angle)
         if len(_DIST_CACHE) >= 6:
-            _DIST_CACHE.clear()
+            # 淘汰最旧的一半而不是整池清空: 全清会让紧接着的几块版各自重算一次距离场
+            old = list(_DIST_CACHE.keys())[:len(_DIST_CACHE) // 2]
+            for k in old:
+                del _DIST_CACHE[k]
         _DIST_CACHE[key] = d
     return d
 
