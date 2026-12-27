@@ -24,8 +24,16 @@
 于是"中文文案去撞等宽字体"这类噪声也一并消失; 代价是"先存进局部变量再传给画字调用"的文本
 会漏掉, 所以它不是缺省行为. 场景模块较大, 提示语很多时推荐用它.
 
+模块级字典常量表 (形如 SCREEN_TEXT = {1: ("中文", "English")}) 也会被静态求值:
+下标为整数字面量或字符串字面量时, 取出对应条目字符串一并体检; 下标是变量的条目解不出,
+按盲区交给渲染期审计兜底.
+
 项目自定义的封装 (例如 caption) 内部用什么字体静态看不出来, 默认按全部字体键体检;
-用 --call-kind caption=cnb 声明一次就能把它收进对应的键, 可重复给.
+用 --call-kind caption=cnb 声明一次就能把它收进对应的键, 可重复给. 封装内混用两个以上
+字体键时静态拆不开, 需拆开封装或分别跑本脚本.
+
+未标字体键的文本按字符分档: 含中文的只进 cnb/cn 两个中文字体键体检, 不撞等宽键;
+其余拉丁与符号文本仍按全部字体键体检. 真缺字形退出 1, 未标字体键本身只出提示.
 
 判定方式是位图精确比对: 把待测字符与私用区字符分别渲染成位图, 完全相同即为豆腐块
 不要用字宽做判据, 上标下标这类窄字符的字宽与豆腐块接近, 会大量误报
@@ -52,6 +60,8 @@ from PIL import Image, ImageDraw
 # 缺省表走平台感知的 default_paths(), 跨平台不拿一组 Windows 路径
 FONTS = _font_paths.default_paths()
 PUA = "\ue000"
+# 中文字体键与等宽字体键: 未标字体键的中文只进中文字体键, 不撞等宽键
+CJK_KINDS = ("cnb", "cn")
 DEFAULT_TEXTS = [
     "坐标系 · 向量", "2026 诺贝尔化学奖", "不对称有机合成中的非线性效应与自催化",
     "≈¥0.05  (≈$0.0071)", "a · b = |a||b|cos(θ)", "λ 数乘 旋转",
@@ -219,35 +229,109 @@ def _drawn_literal_ids(tree):
     return keep
 
 
+def _const_value(node):
+    """把静态可求值的常量表达式解成 Python 值; 解不出返回 None"""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, (ast.Tuple, ast.List)):
+        out = []
+        for e in node.elts:
+            v = _const_value(e)
+            if v is None:
+                return None
+            out.append(v)
+        return tuple(out) if isinstance(node, ast.Tuple) else out
+    if isinstance(node, ast.Dict):
+        out = {}
+        for k, v in zip(node.keys, node.values):
+            if not isinstance(k, ast.Constant):
+                return None
+            kv = _const_value(v)
+            if kv is None:
+                return None
+            out[k.value] = kv
+        return out
+    if isinstance(node, ast.Call):
+        # tval("FONT_TEXT", "cnb") 这类取值函数: 兜底字面量取最后一个字符串实参
+        lits = [a.value for a in node.args
+                if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+        if lits:
+            return lits[-1]
+    return None
+
+
+def _flat_strings(value):
+    """把嵌套的元组/列表/字典常量拍平成字符串条目"""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _flat_strings(v)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _flat_strings(v)
+
+
+def _has_cjk(text):
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
+
+
 def _drawn_pairs(tree, with_docstring, call_kinds=None):
     """
-    返回 [(字面量节点, 字体键或 None), ...]
+    返回 [(文本, 字体键或 None), ...]
 
     收两类: 画字调用的实参, 以及**被画字调用引用到的**模块级常量.
     不无差别地收全部模块级常量: 那里面多数是字体键, 字号与署名配置, 不是上屏文本,
     全收进来等于把 --drawn-only 的精度又还回去了
 
     字体键的确定顺序是: 调用自己的 kind 关键字 > call_kinds 里为该调用名声明的键 > 未知.
-    未知就按全部字体键体检, 这是保守做法: 项目自定义的封装 (例如 caption) 内部用什么字体
-    静态看不出来, 宁可多报也不漏报; 嫌吵就用 --call-kind caption=cnb 声明一次
+    同一个常量被多个不同字体键的调用引用时, 静态上分不出归属, 标成未知, 交给中文字体键
+    与全部字体键的分档体检; 嫌吵就用 --call-kind 或在调用处写死 kind 关键字.
     """
     call_kinds = call_kinds or {}
     skip = set() if with_docstring else _docstring_ids(tree)
     out = []
     seen = set()
+    seen_text = set()
 
-    # 模块级字符串常量, 用来解析 kind=FONT_TITLE 这种写法
-    # 工程模板的惯例是 FONT_TITLE = tval("FONT_TITLE", "cnb"): 取值函数加兜底字面量,
-    # 静态上取最后一个字符串实参当兜底值, 与模板注释里写的语义一致
-    str_consts = {}
+    scalars = {}
+    tables = {}
+    for node in getattr(tree, "body", []):
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        tgt = node.targets[0]
+        if not isinstance(tgt, ast.Name):
+            continue
+        val = _const_value(node.value)
+        if val is None:
+            continue
+        if isinstance(val, (dict, list, tuple)):
+            tables[tgt.id] = val
+        else:
+            scalars[tgt.id] = val
 
-    def resolve_str(node, depth=0):
+    def lookup(table, key):
+        if isinstance(table, dict):
+            return table.get(key)
+        if isinstance(table, (list, tuple)) and isinstance(key, int) and 0 <= key < len(table):
+            return table[key]
+        return None
+
+    def resolve_node(node, depth=0):
+        """沿常量名与字典下标链解出静态值; 解不出返回 None"""
         if depth > 4 or node is None:
             return None
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if isinstance(node, ast.Constant):
             return node.value
         if isinstance(node, ast.Name):
-            return str_consts.get(node.id)
+            if node.id in scalars:
+                return scalars[node.id]
+            return tables.get(node.id)
+        if isinstance(node, ast.Subscript):
+            base = resolve_node(node.value, depth + 1)
+            if base is None:
+                return None
+            return lookup(base, _const_value(node.slice))
         if isinstance(node, ast.Call):
             lits = [a.value for a in node.args
                     if isinstance(a, ast.Constant) and isinstance(a.value, str)]
@@ -255,12 +339,9 @@ def _drawn_pairs(tree, with_docstring, call_kinds=None):
                 return lits[-1]
         return None
 
-    for node in getattr(tree, "body", []):
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
-                and isinstance(node.targets[0], ast.Name):
-            v = resolve_str(node.value)
-            if v is not None:
-                str_consts[node.targets[0].id] = v
+    def resolve_str(node, depth=0):
+        v = resolve_node(node, depth)
+        return v if isinstance(v, str) else None
 
     def add(node, kind):
         if id(node) in skip or id(node) in seen:
@@ -268,7 +349,13 @@ def _drawn_pairs(tree, with_docstring, call_kinds=None):
         if not isinstance(node.value, str) or not node.value.strip():
             return
         seen.add(id(node))
-        out.append((node, kind))
+        out.append((node.value, kind))
+
+    def add_text(text, kind):
+        if not text or not text.strip() or text in seen_text:
+            return
+        seen_text.add(text)
+        out.append((text, kind))
 
     def literals(node):
         """展开一个表达式里的字符串字面量 (含 f-string 的静态部分)"""
@@ -305,19 +392,26 @@ def _drawn_pairs(tree, with_docstring, call_kinds=None):
         for a in list(node.args) + [k.value for k in node.keywords]:
             for lit in literals(a):
                 add(lit, kind)
+            resolved = resolve_str(a)
+            if resolved is not None:
+                add_text(resolved, kind)
             for sub in ast.walk(a):
                 if isinstance(sub, ast.Name):
-                    used.setdefault(sub.id, kind)
+                    used.setdefault(sub.id, set()).add(kind)
 
-    # 第二遍: 只收被上面引用到的模块级常量
+    # 第二遍: 只收被上面引用到的模块级常量与字典表条目
     for node in getattr(tree, "body", []):
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
             continue
         tgt = node.targets[0]
         if not isinstance(tgt, ast.Name) or tgt.id not in used:
             continue
+        kinds = used[tgt.id]
+        kind = next(iter(kinds)) if len(kinds) == 1 else None
         for lit in literals(node.value):
-            add(lit, used[tgt.id])
+            add(lit, kind)
+        for piece in _flat_strings(tables.get(tgt.id)):
+            add_text(piece, kind)
     return out
 
 
@@ -331,8 +425,7 @@ def drawn_text_pairs(path, with_docstring=False, call_kinds=None):
     """
     with open(path, "r", encoding="utf-8") as f:
         tree = ast.parse(f.read(), filename=path)
-    return [(node.value, kind) for node, kind in
-            _drawn_pairs(tree, with_docstring, call_kinds)]
+    return list(_drawn_pairs(tree, with_docstring, call_kinds))
 
 
 def check_by_kind(kinds, pairs, uniq):
@@ -345,10 +438,11 @@ def check_by_kind(kinds, pairs, uniq):
             rc |= 1
             continue
         per_kind[k] = []
-    unknown = []
+    unknown_cjk = []
+    unknown_ascii = []
     for t, kind in pairs:
         if kind is None:
-            unknown.append(t)
+            (unknown_cjk if _has_cjk(t) else unknown_ascii).append(t)
         elif kind in per_kind:
             per_kind[kind].append(t)
         else:
@@ -356,7 +450,12 @@ def check_by_kind(kinds, pairs, uniq):
     for k in kinds:
         if k not in per_kind:
             continue
-        got = per_kind[k] + (unknown if unknown else [])
+        got = list(per_kind[k])
+        if k in CJK_KINDS:
+            got += unknown_cjk + unknown_ascii
+        else:
+            # 等宽键不含中文: 未标键的中文不撞等宽键, 避免必然误报
+            got += unknown_ascii
         seen = set()
         rows = []
         for t in got:
@@ -367,9 +466,12 @@ def check_by_kind(kinds, pairs, uniq):
             print("[跳过] %-6s 没有用它画的中文或符号, 不做体检" % k)
             continue
         rc |= check(FONTS[k], k, rows)
-    if unknown:
-        print("[提示] %d 段文本来自模块级常量, 没有标注字体键, 已按全部字体键体检"
-              % len(set(unknown)))
+    if unknown_cjk:
+        print("[提示] %d 段未标字体键的中文文本只按中文字体键体检, 未撞等宽字体"
+              % len(set(unknown_cjk)))
+    if unknown_ascii:
+        print("[提示] %d 段未标字体键的拉丁/符号文本按全部字体键体检"
+              % len(set(unknown_ascii)))
     return rc
 
 
@@ -412,11 +514,11 @@ KNOWN_FLAGS = ("--with-docstring", "--drawn-only", "--help", "-h")
 
 def usage():
     return ("用法: check_text.py [待体检文本...] [选项]\n"
-            "  --from-source <场景模块>   抽源码里的字符串字面量\n"
+            "  --from-source <场景模块>   抽源码里的字符串字面量与字典常量表条目\n"
             "  --from-plan <plan.json>     抽 plan.json 里每屏的上屏文字\n"
             "  --drawn-only               只收画字调用的实参与被它引用的模块级常量\n"
             "  --with-docstring           连 docstring 一起收 (默认跳过)\n"
-            "  --call-kind <名>=<字体键>   声明自定义封装用哪个字体键, 可重复给\n"
+            "  --call-kind <名>=<字体键>   声明自定义封装用哪个字体键, 可重复给; 封装内混用多键需拆封装\n"
             "  --font <字体键>             只体检这一个字体键\n"
             "  退出码: 0 全部有字形; 1 有缺字形或没抽到文本; 2 用法错误")
 

@@ -45,7 +45,7 @@ metadata:
 - 第 17 项对照 `references/limits.md` (能做/勉强/做不了); 落做不了写进表并给三条出路 (改需求/改分工/换路线); 用户坚持时记入分镜表验收记录
 - 客观判据 (PSNR, 响度, 真峰, 色彩标签, 音画等长, 小节线, 静态段≤2s) 不进确认单
 - 交付形态必问: 无旁白/有旁白 (用户自备人声)/竖屏/无声循环/多语言, 见 `references/routes.md`; 时长按内容量再校, 撑不起给三条路 (精简文案/缩音乐/剪音乐); 配色用户主权; 风格配乐候选须出样图与试听文件
-- 确认模式三档: 逐步 (每个交互节点汇报后等用户放行, 样片与分镜表都要拿到回执); 一次 (两单确认后自动推进, 仅撞上约束才回退请示, 门二两次确认不省略); 放手一条龙 (除门一启动确认与门二合成确认外不停顿, 交付前集中验收)
+- 确认模式三档: 逐步 (每个交互节点汇报后等用户放行, 样片与分镜表都要拿到回执); 一次 (两单确认后自动推进, 仅撞上约束才回退请示, 门二两次确认不省略); 放手一条龙 (除门一启动确认与门二合成确认外不停顿, 交付前集中验收). 委托方不在线按放手一条龙, 自决岔口逐条留痕, 见 workflow.md 自主模式一节
 - 任何模式先出开头 10 秒带音轨样片; 未确认立项单只做探测与分镜草案; 品牌片加问品牌色来源 (实测), 标志素材, 必现与必不现词
 
 **交互纪律**: 先交付再提问; 静帧只管配色版面, 节奏与音画用带音轨样片; 重活前后报实测; 改需求先报价: 单屏文案→重渲重排 `script.md`; 幕序或增删→`plan.json`, 切点, 配乐, 全帧; 配色或风格→全帧与样图; 时长或 BPM→拍表, 配乐, 排程, 全帧; 分辨率或帧率→全帧重渲, 重做编码与 PSNR.
@@ -72,10 +72,10 @@ metadata:
 ```
 <工作目录>/
 ├── theme.py       # 唯一配置源: 身份, 时间网格, 画幅, 色板, 字体, 幕表
-├── prompts/       # brief.md, 阶段提示词, 三张确认单
+├── prompts/       # brief.md, treatment.md, 阶段提示词, 三张确认单
 ├── script.md      # 屏文案表 (timing.py 输入); storyboard.md 分镜表与确认门
 ├── STYLE.md       # 风格牌面; credits.md 素材署名与许可
-├── temp/          # 帧序列, plan.json, 包络, 试渲染, 校验图 (交付前清帧)
+├── temp/          # 帧序列, plan.json, 包络, 候选样图, 试渲染, 校验图, psnr.json (交付前清帧)
 ├── audio/         # bgm/ (预设自带 BGM), score*.wav, sfx*.wav
 └── <产物目录>/     # 交付文件
 ```
@@ -97,7 +97,7 @@ metadata:
 - 风格牌堆: `styles.py`, `style_lottery.py`
 - 画面: `canvas.py`, `img_np.py`, `three.py`, `print_kit.py`
 - 声音: `dsp.py`, `orchestra.py`, `music.py`, `sfx.py`, `beats.py`, `loops.py`, `cut_music.py`, `audio_env.py`, `check_audio.py`
-- 验收: `check_env.py`, `check_text.py`, `check_layout.py`, `check_ink.py`, `check_redaction.py`, `qa.py`, `brightness.py`, `psnr_check.py`, `preview.py`, `gif_preview.py`, `perf_probe.py`
+- 验收: `check_env.py`, `check_artifacts.py`, `check_black.py`, `check_text.py`, `check_layout.py`, `check_ink.py`, `check_redaction.py`, `qa.py`, `brightness.py`, `psnr_check.py`, `preview.py`, `gif_preview.py`, `perf_probe.py`
 - 编码与常量: `assemble.ps1`, `assemble_core.py`, `assemble_progress.py`, `bench_encode.py`; `video_conf.py` (命名, 阈值, 退出码, 编码参数与验收门槛唯一来源), `font_paths.py`
 - 模板: `templates/` 顶层通用模板为 `theme.py`, `scene_module.py` 与 7 份流程 md; 预设见 `references/presets.md`. 默认 Python + Pillow 路线, 浏览器路线在受限沙箱不可用, 不影响流程 (`pitfalls.md`)
 
@@ -122,6 +122,7 @@ metadata:
 | 构图与亮度 | 每段 2 帧字符图, 每屏 1 帧总览 (`preview.py` + `qa.py`); 无空场与偏暗屏, 相邻屏 MAE≥1.0, 无 BLANK 与 FLAT |
 | 静态叠加 | 与纯背景差分只在内容区与字幕条内 (`qa.py --bg`) |
 | 自检与确定性 | 每条检查做过负向对照; 同帧渲两次逐字节一致 (`perf_probe.py --hash`) |
+| 产物齐套 | `check_artifacts.py` 核对必交产物与单据悬空引用, 退出 0 |
 | 帧与时长 | 编码前无 0 字节帧; 编码后 `nb_read_frames` 等于计划帧数 (差≤1); 差分峰落小节线正负 1 帧 (`qa.py --anchor`) |
 | 画质 | 与源帧 PSNR>45dB (`psnr_check.py`) |
 | 声音 | 集成响度 -16 到 -14 LUFS, 真峰≤-1.0 dBTP |

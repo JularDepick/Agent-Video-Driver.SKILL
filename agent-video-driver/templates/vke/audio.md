@@ -18,7 +18,7 @@
 ## 二, 必做步骤 (工程根执行)
 
 1. 实测拍表: `python scripts/beats.py audio/bgm/we-never.mp3 --json temp/beats.json`, 用实测 BPM 与首拍相位写进 `theme.py` 的 `BPM` 与切点
-2. 得到 `audio/score.wav`: 整首用时直接转封装为 48 kHz 双声道 WAV: `ffmpeg -y -i audio/bgm/we-never.mp3 -ar 48000 -ac 2 audio/score.wav` (保留整首 159.895 秒); 需要剪短时才用 `python scripts/cut_music.py audio/bgm/we-never.mp3 temp/beats.json --bars 9-74 -o audio/score.wav` 按整小节裁切, 剪完复测 `beats.py audio/score.wav`
+2. 得到 `audio/score.wav`: 整首用时直接转封装为双声道 WAV, 保留源采样率不上采: `ffmpeg -y -i audio/bgm/we-never.mp3 -ac 2 audio/score.wav` (MP3 源常见 44.1 kHz, 保留整首 159.895 秒); 需要剪短时才用 `python scripts/cut_music.py audio/bgm/we-never.mp3 temp/beats.json --bars 9-74 -o audio/score.wav` 按整小节裁切, 该脚本输出同样保留源采样率, 剪完复测 `beats.py audio/score.wav`. 中间件 `score.wav` 允许 44.1 kHz; 统一上采到 48 kHz 发生在成片混音与编码链路 (`assemble_core.py` 的 `mix_and_normalize` 带 `-ar 48000`), 交付 AAC 为 48 kHz, 切分链路不做重采样
 3. 导出包络挑锚点: `python scripts/audio_env.py audio/score.wav --fps 30 --bpm 112.91 --anchors 6 --out temp/score_env.npz --md temp/qa/audio_bars.md`, 关键句优先钉在实测能量变化最大的小节
 4. 拟音按通用拟音纪律做 (`scripts/sfx.py`), 不覆盖 BGM 主体; 客观检查按 `python scripts/check_audio.py --help` 选合适档位, 交付前核验集成响度与真峰
 5. 在 `credits.md` 记录模板 BGM 的曲名, 文件路径与来源; 需要署名按确认单口径处理

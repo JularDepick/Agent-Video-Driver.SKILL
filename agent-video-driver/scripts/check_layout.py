@@ -112,22 +112,25 @@ def collect_scopes(tree):
             visit_exprs(child, cur, func)
 
     def walk_stmts(stmts, cur, func):
+        # pending 累积前面所有 return 收尾守卫的 after 标签: 链式 `if sub==0: ...; return`
+        # 接 `if sub==1: ...; return` 时, 兜底语句是每一条守卫的 after 侧, 只挂第一条
+        # 会让后两条守卫的分支漏判互斥, 跨屏元素被当成同屏硬撞
+        pending = set()
         i = 0
         while i < len(stmts):
             st = stmts[i]
             if isinstance(st, ast.If):
                 nid = id(st)
                 term = _is_terminating(st.body)
+                base = cur | pending
                 for s2 in st.body:
-                    walk_stmt(s2, cur | {("in", nid)}, func)
+                    walk_stmt(s2, base | {("in", nid)}, func)
                 for s2 in st.orelse:
-                    walk_stmt(s2, cur | {("else", nid)}, func)
+                    walk_stmt(s2, base | {("else", nid)}, func)
                 if term:
-                    for s2 in stmts[i + 1:]:
-                        walk_stmt(s2, cur | {("after", nid)}, func)
-                    return
+                    pending.add(("after", nid))
             else:
-                walk_stmt(st, cur, func)
+                walk_stmt(st, cur | pending, func)
             i += 1
 
     def walk_stmt(st, cur, func):
@@ -165,40 +168,59 @@ def load_canvas():
 
 def module_constants(path):
     """
-    读模块级常量赋值, 返回 {名字: 表达式节点}
+    读模块级常量赋值, 返回 (标量层, 字典层)
 
-    返回节点而不是数值: 场景模块里常见 `SIZE_BIG = 120.0` 与 `SIZE_SUB = SIZE_BIG * 0.35`
-    这种链式定义, 只收字面量会漏掉一半, 交给 Resolver 递归求值才收得全
+    标量层: 名字 -> 取值节点列表, 按出现顺序追加; 链式覆盖时后赋值优先, 后值算
+    不出来再退回前值 (场景模块常见 `W = tval("W", W)` 这种包了一层调用, 静态
+    求值拿不到调用结果, 不能把前面的字面量覆盖成不可解节点).
+    字典层: 名字 -> Dict 节点, 供 `SCREEN_TEXT[1][0]` 这类下标静态求值.
+    返回节点而不是数值: `SIZE_BIG = 120.0` 与 `SIZE_SUB = SIZE_BIG * 0.35`
+    这种链式定义只收字面量会漏掉一半, 交给 Resolver 递归求值才收得全
     """
-    out = {}
+    scalars, dicts = {}, {}
     if not path or not os.path.exists(path):
-        return out
+        return scalars, dicts
     try:
         with open(path, "r", encoding="utf-8") as f:
             tree = ast.parse(f.read(), filename=path)
     except (OSError, SyntaxError):
-        return out
+        return scalars, dicts
     for node in tree.body:
-        tgt = None
+        targets, value = [], None
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             tgt = node.targets[0]
+            if isinstance(tgt, ast.Name):
+                targets = [tgt]
+            elif isinstance(tgt, ast.Tuple):
+                targets = [e for e in tgt.elts if isinstance(e, ast.Name)]
+            value = node.value
+            # 元组解包 `W, H = 1080, 1920`: 右侧逐分量绑回左边名字
+            if isinstance(value, ast.Tuple):
+                for name, elt in zip(targets, value.elts):
+                    scalars.setdefault(name.id, []).append(elt)
+                continue
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            tgt = node.target
-        if isinstance(tgt, ast.Name):
-            out[tgt.id] = node.value
-    return out
+            targets = [node.target]
+            value = node.value
+        for tgt in targets:
+            if isinstance(value, ast.Dict):
+                dicts[tgt.id] = value
+            else:
+                scalars.setdefault(tgt.id, []).append(value)
+    return scalars, dicts
 
 
 class Resolver:
     """
-    把 ast 表达式解析成数值
+    把 ast 表达式解析成数值 / 字符串 / 容器
 
     查名字的顺序是: 命令行覆盖, 场景模块自己的常量, theme.py 常量, 最后 canvas 全局量.
     场景模块优先于 theme.py: 工程里允许在场景模块顶部覆盖某个主题常量
     """
 
-    def __init__(self, layers, cv, overrides=None):
+    def __init__(self, layers, dict_layers, cv, overrides=None):
         self.layers = layers
+        self.dict_layers = dict_layers
         self.cv = cv
         self.overrides = overrides or {}
         self.depth = 0
@@ -207,13 +229,16 @@ class Resolver:
         if node is None:
             return None
         if isinstance(node, ast.Constant):
-            if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
+            if isinstance(node.value, bool):
                 return None
-            return float(node.value)
+            return node.value
         if isinstance(node, ast.Name):
             return self.name(node.id)
         if isinstance(node, ast.Attribute):
-            # cv.W / cv.H / cv.OX 这类画幅量
+            # cv.W / cv.H / cv.OX 这类画幅量: 先按场景/theme 常量取, 取不到再回落 canvas
+            v = self.name(node.attr)
+            if v is not None:
+                return v
             if self.cv is not None:
                 v = getattr(self.cv, node.attr, None)
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -229,6 +254,8 @@ class Resolver:
             b = self.value(node.right)
             if a is None or b is None:
                 return None
+            if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+                return None
             if isinstance(node.op, ast.Add):
                 return a + b
             if isinstance(node.op, ast.Sub):
@@ -237,14 +264,39 @@ class Resolver:
                 return a * b
             if isinstance(node.op, ast.Div):
                 return None if b == 0 else a / b
-        if isinstance(node, ast.Tuple) and len(node.elts) == 2:
-            x = self.value(node.elts[0])
-            y = self.value(node.elts[1])
-            if x is not None and y is not None:
-                return (x, y)
+        if isinstance(node, ast.Tuple):
+            return tuple(self.value(e) for e in node.elts)
+        if isinstance(node, ast.List):
+            return [self.value(e) for e in node.elts]
+        if isinstance(node, ast.Dict):
+            out = {}
+            for k, e in zip(node.keys, node.values):
+                kv = self.value(k)
+                if kv is not None:
+                    out[kv] = self.value(e)
+            return out
+        if isinstance(node, ast.Subscript):
+            return self.subscript(node)
         return None
 
-    def name(self, key):
+    def subscript(self, node):
+        """下标静态求值: 支持字典/元组/列表常量, 下标为整数字面量或可解析名字"""
+        idx = self.value(node.slice)
+        if idx is None:
+            return None
+        base = self.value(node.value)
+        if isinstance(base, (ast.Dict, ast.List, ast.Tuple)):
+            base = self.value(base)
+        if isinstance(base, dict):
+            key = int(idx) if isinstance(idx, float) else idx
+            return base.get(key)
+        if isinstance(base, (list, tuple)):
+            i = int(idx)
+            return base[i] if 0 <= i < len(base) else None
+        return None
+
+    def project_value(self, key):
+        """只在场景模块/theme 常量与命令行覆盖里查, 不回落 canvas 全局量"""
         if key in self.overrides:
             return float(self.overrides[key])
         if self.depth > 8:
@@ -253,11 +305,21 @@ class Resolver:
             if key in src:
                 self.depth += 1
                 try:
-                    v = self.value(src[key])
+                    for node in reversed(src[key]):
+                        v = self.value(node)
+                        if v is not None:
+                            return v
                 finally:
                     self.depth -= 1
-                if v is not None:
-                    return v
+        return None
+
+    def name(self, key):
+        v = self.project_value(key)
+        if v is not None:
+            return v
+        for dlayer in self.dict_layers:
+            if key in dlayer:
+                return self.value(dlayer[key])
         if self.cv is not None:
             v = getattr(self.cv, key, None)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -425,7 +487,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
                 unresolved.append({
                     "line": node.lineno, "call": nm,
                     "why": "疑似画字封装但不在 TEXT_CALLS 里, 已跳过几何计算",
-                    "snippet": source_line(src_lines, node),
+                    "source": source_line(src_lines, node),
                 })
             continue
         spec = names[fn.attr]
@@ -504,10 +566,16 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
         if s_node is None:
             bail("文本是关键字参数但没有 text/s 实参")
             continue
-        if not isinstance(s_node, ast.Constant) or not isinstance(s_node.value, str):
-            bail("文本不是字符串字面量 (拼接或变量)")
+        s = None
+        if isinstance(s_node, ast.Constant) and isinstance(s_node.value, str):
+            s = s_node.value
+        else:
+            resolved = resolver.value(s_node)
+            if isinstance(resolved, str):
+                s = resolved
+        if s is None:
+            bail("文本不是字符串字面量, 也解析不到字典/常量下标 (拼接或变量)")
             continue
-        s = s_node.value
         if not s.strip():
             continue
 
@@ -743,8 +811,9 @@ def print_report(blocks, unresolved, hits, tight, branch, gap_ratio, oob=(), saf
         print("      或用 --extra-call 声明一次, 否则版面检查会整体跳过这个封装")
         for u in unresolved[:40]:
             print("  行 %d %s: %s" % (u["line"], u["call"], u["why"]))
-            if u["source"]:
-                print("      %s" % u["source"])
+            snippet = u.get("source") or u.get("snippet")
+            if snippet:
+                print("      %s" % snippet)
         if len(unresolved) > 40:
             print("  ... 另有 %d 处" % (len(unresolved) - 40))
 
@@ -788,15 +857,16 @@ def main(argv=None):
     theme_path = args.theme or os.path.join(os.path.dirname(os.path.abspath(args.scene)),
                                             "theme.py")
     # 场景模块自己的常量优先于 theme.py: 工程里允许在场景模块顶部覆盖主题常量
-    scene_consts = module_constants(args.scene)
-    theme_consts = module_constants(theme_path)
+    scene_scalars, scene_dicts = module_constants(args.scene)
+    theme_scalars, theme_dicts = module_constants(theme_path)
     overrides = {}
     if args.width is not None:
         overrides["W"] = args.width
     if args.height is not None:
         overrides["H"] = args.height
 
-    resolver = Resolver([scene_consts, theme_consts], cv, overrides)
+    resolver = Resolver([scene_scalars, theme_scalars], [scene_dicts, theme_dicts],
+                        cv, overrides)
     blocks, unresolved = collect_blocks(args.scene, resolver, fonts,
                                         args.extra_call, ss)
     hits, tight, branch = analyse(blocks, args.gap_ratio)
@@ -804,12 +874,20 @@ def main(argv=None):
     # 画幅取 theme 与覆盖之后的实际值, 越界判据要用它算安全边距.
     # 常量是表达式节点 (module_constants 故意只收节点), 所以走 Resolver.value 求值,
     # 直接读 dict 拿到的是 ast 节点而不是数字
+    w_proj = resolver.project_value("W")
+    h_proj = resolver.project_value("H")
     w = resolver.value(ast.Name(id="W", ctx=ast.Load()))
     h = resolver.value(ast.Name(id="H", ctx=ast.Load()))
     if w is None:
         w = float(getattr(cv, "W", 1920) or 1920)
     if h is None:
         h = float(getattr(cv, "H", 1080) or 1080)
+    # 场景模块/theme 都没给出 W/H 时, 回落的 canvas 默认画幅不是工程真实画幅,
+    # 越界判据不可信; 不能把这种结果当成"通过"的版面体检
+    canvas_unreliable = w_proj is None or h_proj is None
+    if canvas_unreliable:
+        print("[警告] 画幅常量 W/H 未在场景模块或 theme.py 解析到, 越界判据按 "
+              "默认 %.0fx%.0f 估算, 不可信; 可用 --width/--height 显式指定" % (w, h))
     short = min(w, h)
     if args.safe_margin is not None:
         margin = float(args.safe_margin)
@@ -834,7 +912,8 @@ def main(argv=None):
         with open(_tmp, "w", encoding="utf-8") as f:
             json.dump({"scene": args.scene, "theme": theme_path,
                        "canvas": {"w": w, "h": h, "safe_margin": margin,
-                                  "bottom_margin": bottom_margin},
+                                  "bottom_margin": bottom_margin,
+                                  "unreliable": canvas_unreliable},
                        "blocks": [jsonable(b) for b in blocks], "unresolved": unresolved,
                        "collisions": [{"a": c["a"]["line"], "b": c["b"]["line"],
                                        "overlap_x": c["overlap_x"],
@@ -855,6 +934,8 @@ def main(argv=None):
     if hits:
         return 1
     if oob:
+        return 1
+    if canvas_unreliable:
         return 1
     if args.strict and (unresolved or tight):
         return 1

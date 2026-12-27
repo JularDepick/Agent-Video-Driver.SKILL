@@ -12,12 +12,12 @@
 │   ├── scripts/              # 可直接复用或复制的脚本
 │   └── templates/            # 骨架文件与模板
 ├── theme.py                  # 工程级单一配置源: 身份, 时间网格, 画幅, 色板, 字体, 幕表
-├── prompts/                  # brief.md 与各阶段提示词, 以及三张确认单
+├── prompts/                  # brief.md, treatment.md, 各阶段提示词, 以及三张确认单
 ├── script.md                 # 屏文案表, timing.py 的输入
 ├── storyboard.md             # 分镜表与启动确认门
 ├── STYLE.md                  # 抽到或点名的风格牌面, 由 style_lottery.py 落盘
 ├── credits.md                # 外部素材的署名与许可
-├── temp/                     # 一切中间产物, 帧序列, plan.json, 试渲染, 校验图
+├── temp/                     # 一切中间产物, 帧序列, plan.json, 候选样图, 试渲染, 校验图, psnr.json
 ├── audio/                    # 配乐与音效 WAV
 └── <产物目录或根目录>/        # 最终交付文件与源脚本
 ```
@@ -32,7 +32,7 @@
 - 中间产物只放 `temp/`, `.agent/` 或 `.agents/`, 不污染交付目录
 - 相对路径优先, 脚本内不写死绝对路径, 保证目录整体搬迁后仍可运行
 - 不主动碰工作目录以外的位置, 有需要时先问用户能否在工作目录内解决
-- 交付前清理 `temp/` 下的帧序列, 只留成片与源脚本
+- 交付前清理 `temp/` 下的帧序列与分段目录, 只留成片, 配乐 WAV, 源脚本与验收留证 (候选样图, 牌面候选记录, 开头样片, 逐小节表, PSNR 记录); 评测或复核工程需保留帧序列时, 在分镜表验收记录写明保留范围与理由
 - 目录结构发生变化时同步更新忽略规则
 
 ## 命名规范
@@ -47,6 +47,11 @@
 | 风格候选 | 三张候选落 `STYLE_candidates.md` (`style_lottery.py --pick 3 --write`) | `STYLE_candidates.md` |
 | 风格牌面 | 固定 `STYLE.md`, 用户挑定后由 `style_lottery.py --style <id> --write` 落盘 | `STYLE.md` |
 | 署名文件 | 固定 `credits.md` | `credits.md` |
+| TREATMENT | 固定 `treatment.md`, 放在 `prompts/` | `prompts/treatment.md` |
+| 逐小节表 | 固定 `audio_bars.md`, 放在 `temp/qa/` | `temp/qa/audio_bars.md` |
+| PSNR 记录 | `psnr.json`, 放在 `temp/qa/` (可落 `temp/`) | `temp/qa/psnr.json` |
+| 候选样图 | `style_<候选>.png`, 放在 `temp/` | `temp/style_A.png` |
+| 开头样片 | 固定 `preview_intro.mp4`, 放在 `temp/` | `temp/preview_intro.mp4` |
 | 排程结果 | 固定 `plan.json` 与 `plan.md`, 放在 `temp/` | `temp/plan.json` |
 | 帧序列 | 前缀加五位序号 | `temp/frames_proj/n001200.png` |
 | 成片 | 主题 + 时长 + 版本 | `<主题>_<时长>s.mp4` |

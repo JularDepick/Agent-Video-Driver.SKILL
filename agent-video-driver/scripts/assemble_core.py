@@ -159,6 +159,29 @@ def broken_frames(frames, total, min_bytes=None):
     return out
 
 
+def frame_byte_stats(frames, total, min_bytes=None):
+    """
+    帧字节统计: 返回 (坏帧列表 [(帧号, 字节)], 最小字节数, 平均字节数)
+
+    与 broken_frames 同一套命名口径; 供两道帧闸留痕, 验收记录里能回看到体检时点的
+    字节分布, 而不只是"有没有坏帧"
+    """
+    if min_bytes is None:
+        min_bytes = MIN_FRAME_BYTES
+    bad, bytes_list = [], []
+    for i in range(int(total)):
+        p = os.path.join(frames, FRAME_PATTERN % i)
+        try:
+            n = os.path.getsize(p)
+        except OSError:
+            n = 0
+        bytes_list.append(n)
+        if n < min_bytes:
+            bad.append((i, n))
+    mean = sum(bytes_list) / float(len(bytes_list)) if bytes_list else 0.0
+    return bad, min(bytes_list) if bytes_list else 0, mean
+
+
 def report_broken(frames, bad, min_bytes=None):
     """把坏帧点名打印出来, 供人工重渲这几个帧号"""
     if min_bytes is None:
@@ -699,7 +722,7 @@ def main(argv=None):
         return video_conf.EXIT_USAGE
 
     # 帧数齐不等于帧可用: 被强杀的渲染进程会留下 0 字节 PNG, 而 ffmpeg 读到坏帧是静默停止的
-    bad = broken_frames(a.frames, total, a.min_frame_bytes)
+    bad, gate_min, gate_mean = frame_byte_stats(a.frames, total, a.min_frame_bytes)
     if bad:
         report_broken(a.frames, bad, a.min_frame_bytes)
         return video_conf.EXIT_FRAME_INTEGRITY
@@ -800,6 +823,18 @@ def main(argv=None):
                 print("  要整条重来请加 --restart; 只重编某几批请加 --redo N")
                 return 0
             print("所有批次都已完成, 直接从拼接阶段继续")
+        # 编码入口第二道帧字节闸: 第一道体检到开工之间, 帧目录仍可能被未退出的渲染进程
+        # 改写 (重渲中途或强杀残留), 这里再读一次字节数, 拦住体检之后又写坏的帧
+        bad2, gate2_min, gate2_mean = frame_byte_stats(a.frames, total, a.min_frame_bytes)
+        if bad2:
+            report_broken(a.frames, bad2, a.min_frame_bytes)
+            return video_conf.EXIT_FRAME_INTEGRITY
+        state["frame_gate"] = {"passes": 2,
+                               "gate1_min_bytes": round(gate_min, 1),
+                               "gate1_mean_bytes": round(gate_mean, 1),
+                               "gate2_min_bytes": round(gate2_min, 1),
+                               "gate2_mean_bytes": round(gate2_mean, 1),
+                               "bad": 0}
         state["stage"] = "encode"
         state["note"] = "编码第 %d 批起, 跳过已完成 %d 批" % (
             todo[0]["index"] if todo else 0, skipped)

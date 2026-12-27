@@ -129,7 +129,8 @@ SEG_OF_DEMO = [0.0, SEG[1], SEG[2], DUR]
 SEG_OF_DEMO = [float(v) for v in tval("SEG_OF_DEMO", SEG_OF_DEMO)]
 
 # 每一幕的屏数, 要与 script.md 的屏数一致; 第 1 幕给 2 屏用来演示幕内多屏的屏序分支
-# 有 temp/plan.json 时屏起点直接读它, 这份常量只在读不到时兜底
+# 有 temp/plan.json 时屏起点直接读它, 这份常量只在读不到时兜底; 兜底值必须与骨架
+# SCENES 的屏数自洽 (标题幕 1, 地图幕 2, 声明幕 1), 实际片长幕屏数以 plan.json 为准
 SCREEN_COUNT = [1, 2, 1]
 SCREEN_COUNT = [max(1, int(v)) for v in tval("SCREEN_COUNT", SCREEN_COUNT)]
 
@@ -224,7 +225,7 @@ PHONE_META = tval("PHONE_META", "通话 00:12")
 CAPTION_TEXT = tval("CAPTION_TEXT", "议会只差最后一票")
 DISCLAIMER_LINES = tval("DISCLAIMER_LINES", [
     "本片为架空世界题材地图动画",
-    "片中国家组合, 外交对话, 议会票数, 席位安排及事件均为虚构, 不代表任何国家或机构的真实立场",
+    "片中的国家组合, 外交对话, 议会票数, 席位安排及事件均为虚构, 不代表任何国家或机构的真实立场",
     "地图, 旗帜, 标记与线路仅作剧情示意, 不作为现实疆界, 领土归属或军事部署的依据",
 ])
 
@@ -479,6 +480,9 @@ def print_segments():
     """
     src = "temp/plan.json" if os.path.exists(PLAN) else "SEG_OF_DEMO 常量"
     print("段落来源: %s   共 %d 段, %d 个场景函数" % (src, len(SEG_OF) - 1, len(SCENES)))
+    if not os.path.exists(PLAN):
+        print("  [警告] 未读到 temp/plan.json, 幕边界按 SEG_OF_DEMO, 屏数按 SCREEN_COUNT 兜底等分; "
+              "起工程或排程后应回写 plan.json", flush=True)
     if len(SEG_OF) - 1 != len(SCENES):
         print("  警告: 段数与场景函数个数不一致, SCENES 必须先改到与段落表一一对应", flush=True)
     for j in range(len(SEG_OF) - 1):
@@ -674,8 +678,12 @@ def print_screen(n=None):
     if n is not None and not (1 <= n <= len(rows)):
         print("屏号越界: %s, 可用范围是 1 到 %d" % (n, len(rows)))
         return 2
-    print("段落来源: %s   共 %d 屏" % ("temp/plan.json" if os.path.exists(PLAN)
+    fallback = not os.path.exists(PLAN)
+    print("段落来源: %s   共 %d 屏" % ("temp/plan.json" if not fallback
                                        else "SCREEN_COUNT 等分", len(rows)))
+    if fallback:
+        print("  [警告] 未读到 temp/plan.json, 各幕按 SCREEN_COUNT 兜底等分; "
+              "起工程或排程后应回写 plan.json", flush=True)
     hdr = "屏号 | 幕 | 幕内序 | 场景函数 | 起止秒 | 起止帧 | 屏文字"
     print(hdr)
     for r in rows:

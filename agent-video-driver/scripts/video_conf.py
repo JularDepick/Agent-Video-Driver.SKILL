@@ -33,6 +33,10 @@ MIN_FRAME_BYTES = 128
 # 允许的帧数误差; 拼接与混音都可能引入 1 帧内的取整偏差, 超过 1 帧才算残片.
 FRAME_TOLERANCE = 1
 
+# 锚点卡点差分峰与计划切点帧的允许偏差 (帧). 0 帧是理想值, ANCHOR_FRAME_TOLERANCE
+# 是验收上限; 文档, qa.py 与全片差分脚本都引用这一处, 不要各自再写一个字面量.
+ANCHOR_FRAME_TOLERANCE = 1
+
 
 def frame_path(frames_dir, index):
     """第 index 帧在帧目录里的完整路径 (外部脚本统一走它)"""

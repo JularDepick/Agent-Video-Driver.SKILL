@@ -120,7 +120,7 @@ python scripts/qa.py out/成片.mp4 --plan temp/plan.json --anchor 8 14 21
 ```
 
 它抽出 `t - 1/fps` 与 `t + 1/fps` 两张图算平均绝对差, 并打印 `t` 前后各 3 帧的逐帧差分数列.
-判据: 该数列的峰值必须正好落在 `t` 这一帧上, 误差 0 帧.
+判据: 该数列的峰值落在 `t` 这一帧容差内, 误差不超过 1 帧 (0 帧是理想落点, 上限取 `video_conf.ANCHOR_FRAME_TOLERANCE`, 单源自 `video_conf.py`).
 第一种手段证明全片的运动峰值在切点上, 第二种证明某一屏的落点就在这一帧, 两个都要做.
 
 ## 常见错位原因

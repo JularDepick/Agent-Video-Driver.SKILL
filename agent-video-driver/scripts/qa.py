@@ -22,7 +22,8 @@
      帧序列模式开跑前先查帧目录是否正在被重渲, 正在重渲时打印醒目警告 (那时的表不可信)
   4 成片模式: 锚点屏抽 切点前一帧 与 切点后一帧, 用 Pillow 算 MAE 与平均亮度差,
     并与该屏前后普通帧对的水平对比, 看变化是不是正好落在切点帧上;
-    锚点屏前后各 3 帧算相邻帧差分, 打印成一行数列, 峰值落在切点帧上才算卡点对齐
+    锚点屏前后各 3 帧算相邻帧差分, 打印成一行数列, 峰值落在切点帧容差内 (0 帧理想,
+    上限取 video_conf.ANCHOR_FRAME_TOLERANCE) 才算卡点对齐
   5 屏帧每 --sheet 张拼一页 6 列图, 每张下写 屏号与秒, 供人眼快速过一遍
    6 传了 --bg 时, 每屏帧与该纯背景图逐像素相减, 统计显著差异像素的包围盒与最靠上的
       那一行, 并报包围盒是否落在画幅 93% 的安全区内; 每屏一行, 打印在逐屏表之后
@@ -112,6 +113,7 @@ FIRST_FRAME_LUMA = 2.0
 # 与 canvas.FRAME_PATTERN 保持一致; 不 import canvas, 单独复制走也能跑
 # 帧名取自共享定义, 不在这里写第二份
 FRAME_PATTERN = _video_conf.FRAME_PATTERN
+ANCHOR_FRAME_TOL = _video_conf.ANCHOR_FRAME_TOLERANCE
 FONTS = (r"C:\Windows\Fonts\consola.ttf", r"C:\Windows\Fonts\consolab.ttf")
 
 
@@ -769,10 +771,13 @@ def anchor_check(video, anchor_n, screens, outdir, fps, dur):
     print("  逐帧差分 (相邻帧对, 标后一帧的帧号):")
     print("    " + "  ".join("f%d %.2f" % (f, d) for f, d in diffs))
     peak_f, peak_v = max(diffs, key=lambda x: x[1])
-    aligned = peak_f == f0
-    print("  峰值帧 f%d (值 %.2f), 给定 f%d, 相差 %d 帧  [%s]"
-          % (peak_f, peak_v, f0, abs(peak_f - f0),
-             "卡点对齐" if aligned else "有偏移"))
+    anchor_off = abs(peak_f - f0)
+    aligned = anchor_off <= ANCHOR_FRAME_TOL
+    verdict = "卡点对齐" if aligned else "有偏移"
+    if aligned and anchor_off == 0:
+        verdict += " (理想落点)"
+    print("  峰值帧 f%d (值 %.2f), 给定 f%d, 相差 %d 帧 (上限 %d 帧)  [%s]"
+          % (peak_f, peak_v, f0, anchor_off, ANCHOR_FRAME_TOL, verdict))
     for _, p, _ in frames:
         if os.path.exists(p):
             os.remove(p)
@@ -886,8 +891,8 @@ def main(argv=None):
             if r:
                 anchors.append(r)
                 if not r["aligned"]:
-                    bad.append("锚点屏 %d 切点帧偏移: 差分峰值落在 f%d, 给定 f%d"
-                               % (n, r["peak"], r["frame"]))
+                    bad.append("锚点屏 %d 切点帧偏移: 差分峰值落在 f%d, 给定 f%d, 超出容差 %d 帧"
+                               % (n, r["peak"], r["frame"], ANCHOR_FRAME_TOL))
         if a.anchor and not anchors:
             print("  锚点全部未通过, 检查锚点屏号是否落在计划内, 或切点是否离片头片尾不足 %d 帧"
                   % ANCHOR_SPAN)

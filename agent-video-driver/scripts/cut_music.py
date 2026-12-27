@@ -17,6 +17,10 @@ scripts/loops.py 找出接得上的小节, 再用本脚本按小节号剪接.
 
 小节号约定: 命令行给的 --bars 一律 1 基且两端都含, 与 loops.py 的文本摘要一致;
 写进日志与 json 的一律 0 基.
+
+采样率口径: 本脚本输出的中间件 WAV 保留源采样率, 不上采 (MP3 源常见 44.1 kHz);
+统一上采到 48 kHz 发生在成片混音与编码链路 (assemble_core.py mix_and_normalize 的
+-ar 48000), 本脚本不做重采样.
 """
 import argparse
 import json
@@ -83,6 +87,7 @@ def read_audio(path):
 
 
 def write_audio(path, sr, a):
+    """写 16-bit PCM WAV; sr 沿用 read_audio 返回的源采样率, 本函数不重采样"""
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     pcm = (np.clip(a, -1.0, 1.0) * 32767.0).astype("<i2")

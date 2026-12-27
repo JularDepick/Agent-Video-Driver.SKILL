@@ -5,6 +5,10 @@
   python scripts/check_redaction.py --meta 原始文档.docx --scan 交付目录
   python scripts/check_redaction.py --meta 原始文档.pptx --scan 交付目录 --report temp/redaction.md
   python scripts/check_redaction.py --words temp/words.json --scan out
+  python scripts/check_redaction.py --no-source --scan out
+
+无源素材路线 (纯代码生成, 无外部抽取文档) 用 --no-source: 不推导词表, 只扫交付物自身
+残留的邮箱/手机号与归属元数据字段, 报告标注去敏 N/A; 仍有残留时退出 1.
 
 职责边界: 它只做"交付物里是否残留敏感词"的反查, 不做去敏改写; 词表自动推导,
 存在交付目录之外, 本脚本与其报告里都不回显任何命中原文, 只写形态, 长度与位置.
@@ -84,6 +88,8 @@ def words_from_zip_meta(path):
 
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# 中国大陆手机号: 无源路线下交付物自身残留的个人标识线索
+PHONE_RE = re.compile(r"\b1[3-9]\d{9}\b")
 # 拉丁姓名样式: 两到三个首字母大写的词 (避免把普通英文单词整段收进来)
 LATIN_NAME_RE = re.compile(r"\b([A-Z][a-z]{2,})\s+([A-Z][a-z]{2,})(?:\s+([A-Z][a-z]{2,}))?\b")
 META_KEYS = ("author", "creator", "by", "copyright", "contact")
@@ -106,6 +112,14 @@ def words_from_text(path):
                 if v:
                     words.add(v)
     return words
+
+
+def residuals_in_text(path):
+    """无源路线: 从单个文本交付物抽邮箱与手机号残留线索"""
+    text = decode_guess(open(path, "rb").read())
+    out = [m.group(0) for m in EMAIL_RE.finditer(text)]
+    out += [m.group(0) for m in PHONE_RE.finditer(text)]
+    return out
 
 
 def derive_words(meta):
@@ -271,11 +285,13 @@ def collect_targets(root):
     return out
 
 
-def report(path, words, found, uncovered):
-    lines = ["# 去敏反查报告", "",
-             "词表条目数: %d" % len(words),
-             "命中文件数: %d" % len(found),
-             "未覆盖文件数: %d" % len(uncovered), ""]
+def report(path, words, found, uncovered, note=None):
+    lines = ["# 去敏反查报告", ""]
+    if note:
+        lines += [note, ""]
+    lines += ["词表条目数: %d" % len(words),
+              "命中文件数: %d" % len(found),
+              "未覆盖文件数: %d" % len(uncovered), ""]
     for p, hits in sorted(found.items()):
         lines.append("## %s" % p)
         lines.append("| 词表条目 | 形态 | 长度 | 行 | 列 |")
@@ -302,6 +318,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="禁用词推导加交付目录反查")
     ap.add_argument("--meta", default=None, help="原始产物路径 (推导词表的来源)")
     ap.add_argument("--words", default=None, help="手工词表 (JSON 数组), 给了就跳过推导")
+    ap.add_argument("--no-source", dest="no_source", action="store_true",
+                    help="无源素材路线: 不推导词表, 只扫交付物自身残留的邮箱/手机号与归属元数据, 报告标注去敏 N/A")
     ap.add_argument("--save-words", dest="save_words", default=None,
                     help="把推导出的词表存到该路径 (存交付目录之外)")
     ap.add_argument("--scan", required=True, help="要反查的目录或文件")
@@ -310,6 +328,9 @@ def main(argv=None):
                     help="人工确认未覆盖清单后放行; 不加时存在未覆盖文件退出码为 3")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
+    if a.no_source and (a.meta or a.words):
+        print("--no-source 不能与 --meta 或 --words 同用")
+        return 2
     if a.words:
         try:
             words = load_words(a.words)
@@ -322,23 +343,37 @@ def main(argv=None):
             print("找不到原始产物: %s" % a.meta)
             return 2
         words, src = derive_words(a.meta)
+    elif a.no_source:
+        words = []
+        src = "无源素材, 去敏 N/A"
     else:
-        print("--meta 与 --words 至少给一个")
+        print("--meta 与 --words 至少给一个 (无源素材路线加 --no-source)")
         return 2
-    if not words:
+    if not a.no_source and not words:
         print("词表为空: 从 %s 推导不出禁用词 (%s), 检查素材是否真的带归属信息" % (a.meta, src))
         return 2
     if not os.path.exists(a.scan):
         print("找不到反查目标: %s" % a.scan)
         return 2
 
+    targets = collect_targets(a.scan)
+    if a.no_source:
+        residuals = set()
+        for p in targets:
+            ext = os.path.splitext(p)[1].lower()
+            if ext in ZIP_EXTS:
+                residuals |= words_from_zip_meta(p)
+            elif ext in TEXT_EXTS:
+                residuals.update(residuals_in_text(p))
+        words = sorted({w.strip() for w in residuals if len(w.strip()) >= 2},
+                        key=lambda s: (-len(s), s))
+        src = "无源素材, 去敏 N/A; 交付物自身残留线索 %d 条" % len(words)
+
     if a.save_words:
         save_words(words, a.save_words)
         print("词表已存: %s (%d 条, 来源 %s)" % (a.save_words, len(words), src))
     else:
         print("词表: %d 条 (来源 %s)" % (len(words), src))
-
-    targets = collect_targets(a.scan)
     found = {}
     uncovered = []
     n_scanned = 0
@@ -361,8 +396,10 @@ def main(argv=None):
         if len(uncovered) > 20:
             print("  ... 另有 %d 个" % (len(uncovered) - 20))
 
+    note = ("无源素材, 去敏 N/A: 仅扫描交付物自身残留的邮箱/手机号与归属元数据字段"
+            if a.no_source else None)
     if a.report:
-        report(a.report, words, found, uncovered)
+        report(a.report, words, found, uncovered, note=note)
         print("wrote %s" % a.report)
 
     if found:
@@ -377,6 +414,8 @@ def main(argv=None):
         return 3
     if uncovered:
         print("反查通过: 未覆盖文件已人工确认放行 (--allow-uncovered), 清单见上")
+    elif a.no_source:
+        print("反查通过: 无源素材路线去敏 N/A, 交付物自身无邮箱/手机号/归属元数据残留")
     else:
         print("反查通过: 已扫描文件无命中")
     return 0
