@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""WeNever.mp3 drum and rhythm analysis script.
+"""we-never.mp3 drum and rhythm analysis script.
 
 用法: 在 vke 音频分析工程根目录执行 python3 scripts/analyze_audio.py
 依赖: ffmpeg, numpy, scipy, matplotlib
@@ -29,7 +29,7 @@ from audio_io import decode_wav, read_wav_mono, resolve_preset_bgm  # noqa: E402
 from beat_grid import circular_grid_fit  # noqa: E402
 
 PRESET = "vke"
-BGM_NAME = "WeNever.mp3"
+BGM_NAME = "we-never.mp3"
 MP3 = resolve_preset_bgm(ROOT, PRESET, BGM_NAME, env_var="BGM_SRC")
 MP3_LABEL = f"agent-video-driver/templates/{PRESET}/bgm/{BGM_NAME}"
 OUT = ROOT / "analysis"
@@ -45,7 +45,7 @@ HOP = 256
 
 def decode():
     # Decode the canonical template BGM to 44.1 kHz mono 16-bit WAV for analysis.
-    dst = TMP / "WeNever_44k_mono.wav"
+    dst = TMP / "we-never-44k-mono.wav"
     decode_wav(MP3, dst, sr=SR, channels=1)
     return read_wav_mono(dst)
 
@@ -377,7 +377,7 @@ def main():
     ax.set_ylim(-72, -8)
     ax.set_ylabel("分频段能量 (dB)")
     ax.legend(loc="lower right", ncol=4, fontsize=8, framealpha=0.9)
-    ax.set_title("WeNever.mp3 全曲结构总览 (112.91 BPM, 4/4, 76 小节)")
+    ax.set_title("we-never.mp3 全曲结构总览 (112.91 BPM, 4/4, 76 小节)")
     for a, b, name, c in sec_list:
         ax.text((a + b) / 2, -11, name, ha="center", va="top", fontsize=8, color="#333333")
 
@@ -499,7 +499,7 @@ def main():
     axs[1].xaxis.set_major_formatter(FuncFormatter(mmss_fmt))
     axs[0].set_title("小节9-12 (16.887-25.389s) 时频图与逐拍网格: 青色=小节重拍, 白线=四分拍, 细线=十六分")
     fig.tight_layout()
-    fig.savefig(os.path.join(FIG, "zoom-bars9-12.png"), dpi=130)
+    fig.savefig(os.path.join(FIG, "zoom-bars-9-12.png"), dpi=130)
     plt.close(fig)
 
     # 图5 间奏放大 (小节40-45, 约 82.8-95.5s)

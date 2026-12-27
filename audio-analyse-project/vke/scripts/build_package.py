@@ -13,10 +13,10 @@ for shared in (HERE.parents[1] / "scripts", HERE / "shared"):
 
 from artifact_zip import build_asset_package  # noqa: E402
 
-PKG_NAME = "vke-wenever-bgm-package-v1.0.0"
+PKG_NAME = "vke-we-never-bgm-package-v1.0.0"
 STAGE = ROOT / "release" / "asset_package" / PKG_NAME
 ZIP_PATH = ROOT / "release" / f"{PKG_NAME}.zip"
-SOURCE_MP3 = "../../agent-video-driver/templates/vke/bgm/WeNever.mp3"
+SOURCE_MP3 = "../../agent-video-driver/templates/vke/bgm/we-never.mp3"
 EXPECTED_MP3_MD5 = "828fd2d20c04d5099fed1c3b4045c453"
 
 FILES = [
@@ -27,9 +27,9 @@ FILES = [
     ("docs/audio-rhythm-analysis.md", "docs/audio-rhythm-analysis.md"),
     ("docs/douyin-topic-ecosystem.md", "docs/douyin-topic-ecosystem.md"),
     ("docs/bgm-beat-sync-patterns.md", "docs/bgm-beat-sync-patterns.md"),
-    ("docs/wenever-beat-segments.md", "docs/wenever-beat-segments.md"),
-    ("docs/wenever-usage-guide.md", "docs/wenever-usage-guide.md"),
-    (SOURCE_MP3, "audio/WeNever.mp3"),
+    ("docs/we-never-beat-segments.md", "docs/we-never-beat-segments.md"),
+    ("docs/we-never-usage-guide.md", "docs/we-never-usage-guide.md"),
+    (SOURCE_MP3, "audio/we-never.mp3"),
     ("analysis/README.md", "analysis/README.md"),
     ("analysis/beats.csv", "analysis/beats.csv"),
     ("analysis/drum_hits.csv", "analysis/drum_hits.csv"),
@@ -39,7 +39,7 @@ FILES = [
     ("analysis/figures/overview.png", "analysis/figures/overview.png"),
     ("analysis/figures/bar-structure.png", "analysis/figures/bar-structure.png"),
     ("analysis/figures/drum-pattern.png", "analysis/figures/drum-pattern.png"),
-    ("analysis/figures/zoom-bars9-12.png", "analysis/figures/zoom-bars9-12.png"),
+    ("analysis/figures/zoom-bars-9-12.png", "analysis/figures/zoom-bars-9-12.png"),
     ("analysis/figures/breakdown.png", "analysis/figures/breakdown.png"),
     ("scripts/analyze_audio.py", "scripts/analyze_audio.py"),
     ("scripts/build_package.py", "scripts/build_package.py"),
@@ -57,7 +57,7 @@ def main() -> int:
         FILES,
         ZIP_PATH,
         stage_dir=STAGE,
-        checksum_dest="audio/WeNever.mp3",
+        checksum_dest="audio/we-never.mp3",
         expected_checksum=EXPECTED_MP3_MD5,
     )
     if result.get("ok") and Path(result["zip"]).is_absolute():

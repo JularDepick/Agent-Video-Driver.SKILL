@@ -6,7 +6,7 @@
 
 - 项目名称: vke
 - 项目定位: 面向短视频创作者的 BGM 节奏分析与使用资产包
-- 项目目标: 以音频 `agent-video-driver/templates/vke/bgm/WeNever.mp3` 为对象,完成鼓点节奏解析、抖音“Vibe知识大赏 / 知识的小曲 / 开智小曲”话题生态调研、同类视频 BGM 与卡点规律总结、逐拍鼓点标注与分段、使用指导,并沉淀为可交付的 zip 资产包。
+- 项目目标: 以音频 `agent-video-driver/templates/vke/bgm/we-never.mp3` 为对象,完成鼓点节奏解析、抖音“Vibe知识大赏 / 知识的小曲 / 开智小曲”话题生态调研、同类视频 BGM 与卡点规律总结、逐拍鼓点标注与分段、使用指导,并沉淀为可交付的 zip 资产包。
 - 当前版本: `v1.0.0`
 - 状态: 首版资产包已交付。
 
@@ -51,7 +51,7 @@ vke/
 
 ## 工作流程(已启用)
 
-1. 读取 `agent-video-driver/templates/vke/bgm/WeNever.mp3`,用 FFmpeg 解码为 WAV 中间文件。
+1. 读取 `agent-video-driver/templates/vke/bgm/we-never.mp3`,用 FFmpeg 解码为 WAV 中间文件。
 2. 运行 `scripts/analyze_audio.py`,输出逐拍表、鼓件表、分段数据与图表到 `analysis/`。
 3. 依据证据数据撰写 `docs/` 下五份报告与指南。
 4. 运行打包脚本,聚合资产包为 zip 并做完整性校验。
@@ -62,11 +62,11 @@ vke/
 
 ## 设计细节(已启用)
 
-- 资产包名称: `vke-wenever-bgm-package-v1.0.0`
-- 资产包内根目录: `vke-wenever-bgm-package-v1.0.0/`
-- 交付压缩包位置: `release/vke-wenever-bgm-package-v1.0.0.zip`
+- 资产包名称: `vke-we-never-bgm-package-v1.0.0`
+- 资产包内根目录: `vke-we-never-bgm-package-v1.0.0/`
+- 交付压缩包位置: `release/vke-we-never-bgm-package-v1.0.0.zip`
 - 文档命名: 文件名使用英文 kebab-case, 不加前导编号; 阅读顺序由 `README.md` 的有序链接表达。
-- 音频源: 规范 BGM 位于主工程 `agent-video-driver/templates/vke/bgm/WeNever.mp3`; 本工程 `audio/` 允许保留本地 MP3 副本, 但 `audio/` 与 `*.mp3` 被本工程 `.gitignore` 忽略, 不提交入库。
+- 音频源: 规范 BGM 位于主工程 `agent-video-driver/templates/vke/bgm/we-never.mp3`; 本工程 `audio/` 允许保留本地 MP3 副本, 但 `audio/` 与 `*.mp3` 被本工程 `.gitignore` 忽略, 不提交入库。
 - 分析脚本输出采用相对路径, 以本工程根目录为当前目录运行, 可通过 `BGM_SRC` 覆盖默认音频源。
 
 ## 版本号索引(已启用)

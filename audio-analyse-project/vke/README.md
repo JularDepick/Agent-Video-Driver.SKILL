@@ -1,10 +1,10 @@
 # vke 音频分析工程
 
-面向短视频创作者的 BGM 节奏分析与使用资产包。以抖音“Vibe知识大赏 / 知识的小曲 / 开智小曲”绑定曲目 `WeNever.mp3` 为对象, 提供话题生态调研、同类视频 BGM 卡点规律、逐拍鼓点标注、选段与卡点使用指南, 以及可复现的分析脚本与证据数据。
+面向短视频创作者的 BGM 节奏分析与使用资产包。以抖音“Vibe知识大赏 / 知识的小曲 / 开智小曲”绑定曲目 `we-never.mp3` 为对象, 提供话题生态调研、同类视频 BGM 卡点规律、逐拍鼓点标注、选段与卡点使用指南, 以及可复现的分析脚本与证据数据。
 
 ## 音频来源与约定
 
-- 规范音频位置: [WeNever.mp3](../../agent-video-driver/templates/vke/bgm/WeNever.mp3)。
+- 规范音频位置: [we-never.mp3](../../agent-video-driver/templates/vke/bgm/we-never.mp3)。
 - 本工程 `audio/` 目录允许保留本地 MP3 副本, 该目录与 `*.mp3` 均由本工程 `.gitignore` 忽略, 不进入仓库提交。
 - 脚本默认从上述模板路径读取音频, 可通过环境变量 `BGM_SRC` 临时覆盖。
 - 跨音频分析工程通用工具位于 [`../scripts/`](../scripts/README.md), 本工程只做相对路径链接与导入, 不在 `scripts/` 内复制通用脚本。
@@ -29,6 +29,7 @@ vke/
 ├── AGENTS.md                   # Agent 开发协作守则
 ├── AGENTS.project.md           # 项目信息文档
 ├── README.md                   # 本文件
+├── audio/                      # 本地 MP3 副本(本工程 .gitignore 忽略, 不入库)
 ├── analysis/                   # 已提交的分析证据数据与图表
 │   ├── README.md               # 数据清单, 字段说明与格式口径
 │   ├── beats.csv               # 301 拍逐拍时间
@@ -36,13 +37,13 @@ vke/
 │   ├── bar_features.csv        # 76 小节特征
 │   ├── segments.json           # 分段, 关键点, 静音缺口
 │   ├── summary.json            # 全局指标汇总
-│   └── figures/                # 5 张分析图表(overview, bar-structure, drum-pattern, zoom-bars9-12, breakdown)
+│   └── figures/                # 5 张分析图表(overview, bar-structure, drum-pattern, zoom-bars-9-12, breakdown)
 ├── docs/                       # 交付文档
 │   ├── audio-rhythm-analysis.md
 │   ├── douyin-topic-ecosystem.md
 │   ├── bgm-beat-sync-patterns.md
-│   ├── wenever-beat-segments.md
-│   └── wenever-usage-guide.md
+│   ├── we-never-beat-segments.md
+│   └── we-never-usage-guide.md
 ├── scripts/
 │   ├── README.md               # 本工程脚本说明
 │   ├── analyze_audio.py        # 可复现分析脚本
@@ -58,8 +59,8 @@ vke/
 1. [音频鼓点与节奏分析报告](./docs/audio-rhythm-analysis.md): 这首音频的节拍、鼓组、速度、调性与结构是什么。
 2. [抖音话题生态调研报告](./docs/douyin-topic-ecosystem.md): Vibe知识大赏、知识的小曲、开智小曲是什么, 话题数据、背景、BGM 绑定原因、视频风格与意义。
 3. [同类视频BGM与卡点特征报告](./docs/bgm-beat-sync-patterns.md): 这类视频的 BGM 怎么用, 卡点习惯与视频节奏有什么规律。
-4. [WeNever鼓点卡点分段标注](./docs/wenever-beat-segments.md): 逐秒、逐小节、逐拍的鼓点、卡点、分段与鼓型图谱。
-5. [WeNever使用指南](./docs/wenever-usage-guide.md): 不同片段适合什么内容与场景, 怎么剪、怎么卡点、怎么混音。
+4. [WeNever鼓点卡点分段标注](./docs/we-never-beat-segments.md): 逐秒、逐小节、逐拍的鼓点、卡点、分段与鼓型图谱。
+5. [WeNever使用指南](./docs/we-never-usage-guide.md): 不同片段适合什么内容与场景, 怎么剪、怎么卡点、怎么混音。
 
 ## 核心结论速览
 
@@ -85,8 +86,8 @@ python3 scripts/analyze_audio.py
 python3 scripts/build_package.py
 ```
 
-分析脚本依赖 Python 3, numpy, scipy, matplotlib 与 ffmpeg / ffprobe; 通用能力见 [`../scripts/README.md`](../scripts/README.md), 本工程不复制共享实现; 所有路径以本工程根目录为基准使用相对路径。
+分析脚本依赖 Python 3.12, NumPy 1.26, SciPy 1.17, Matplotlib 3.11 与 ffmpeg / ffprobe(Windows 下需将 ffmpeg/ffprobe 加入 PATH, 命令行可用 Git Bash 或 WSL); 通用能力见 [`../scripts/README.md`](../scripts/README.md), 本工程不复制共享实现; 所有路径以本工程根目录为基准使用相对路径。
 
 ## 版权说明
 
-[WeNever.mp3](../../agent-video-driver/templates/vke/bgm/WeNever.mp3) 为原始音频, 仅作节奏分析与学习研究用途; 曲目版权归原权利人所有。公开传播或商业使用请通过抖音官方曲库或权利人授权渠道确认。
+[we-never.mp3](../../agent-video-driver/templates/vke/bgm/we-never.mp3) 为原始音频, 仅作节奏分析与学习研究用途; 曲目版权归原权利人所有。公开传播或商业使用请通过抖音官方曲库或权利人授权渠道确认。
