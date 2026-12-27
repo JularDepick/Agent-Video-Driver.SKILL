@@ -87,9 +87,19 @@ def banding(y, min_run=BAND_MIN_RUN):
     return int(kept.max()), int(kept.size)
 
 
+def _open_rgb(path):
+    """打开帧并合成到 RGB: 带 alpha 的帧先合成到底色上, 不直接 convert 丢通道"""
+    im = Image.open(path)
+    if im.mode in ("RGBA", "LA", "PA"):
+        bg = Image.new("RGB", im.size, (8, 10, 14))
+        bg.paste(im, mask=im.split()[-1])
+        return bg
+    return im.convert("RGB")
+
+
 def measure(path):
     """量一张图的亮度统计, 返回 dict"""
-    a = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+    a = np.asarray(_open_rgb(path)).astype(np.float32)
     y = luma(a)
     bl, bt = banding(y)
     return {
@@ -132,6 +142,24 @@ def is_video(path):
     return os.path.splitext(path)[1].lower() not in (".png", ".jpg", ".jpeg", ".bmp", ".webp")
 
 
+def probe_duration(path):
+    """ffprobe 读成片时长; 取不到返回 None"""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return None
+    p = subprocess.run([exe, "-v", "error", "-show_entries", "format=duration",
+                       "-of", "default=nw=1", path],
+                      capture_output=True, text=True, encoding="utf-8", errors="replace")
+    for line in (p.stdout or "").splitlines():
+        k, _, v = line.partition("=")
+        if k == "duration":
+            try:
+                return float(v)
+            except ValueError:
+                return None
+    return None
+
+
 def analyse(path, times):
     """返回 [(时间或 None, 统计), ...]; 图片只量一次, 视频按给定时刻逐点抽帧"""
     if not is_video(path):
@@ -159,14 +187,14 @@ def judge(ms, ref):
     """
     notes = []
     if ref is not None:
-        for k in ("mean", "median", "p95"):
-            a, b = ms[k], ref[k]
-            if b <= 1e-6:
-                continue
+        # 2 倍偏离只套在 mean 上; median/p95 各自对自己的绝对阈值判, 不把 mean 的
+        # 相对阈值重复套到别的统计量上
+        a, b = ms["mean"], ref["mean"]
+        if b > 1e-6:
             r = a / b
             if r >= 2.0 or r <= 0.5:
-                notes.append(("fail", "%s 是参考的 %.2f 倍 (%s 对 %s), 偏离 2 倍以上, "
-                                      "先查管线再谈调色" % (k, r, a, b)))
+                notes.append(("fail", "mean 是参考的 %.2f 倍 (%s 对 %s), 偏离 2 倍以上, "
+                                      "先查管线再谈调色" % (r, a, b)))
     if ms["median"] > 120.0:
         notes.append(("fail", "中位数 %.1f 偏高, 这是亮场片的量级; 暗场片应落在 5 到 30 之间"
                       % ms["median"]))
@@ -233,8 +261,14 @@ def main():
 
     times = a.at
     if times is None:
-        if any(is_video(p) for p in a.inputs):
-            times = [10.0, 30.0]
+        video_inputs = [p for p in a.inputs if is_video(p)]
+        if video_inputs:
+            dur = probe_duration(video_inputs[0])
+            if dur and dur > 0:
+                # 缺省取片长 1/4 与 3/4 两处; 短片不会再按写死的 10/30 秒越界崩掉
+                times = [dur * 0.25, dur * 0.75]
+            else:
+                times = [0.0]
         else:
             times = [0.0]
     ref_times = a.ref_at if a.ref_at else times

@@ -56,6 +56,16 @@ import canvas as cv
 import img_np as ig
 import three as th
 
+
+def _sha_file(path):
+    """PNG 落盘字节的 sha256; 确定性口径以写盘文件为准, 不只核内存像素"""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 # --------------------------------------------------------------- 测量参数
 # 每张表的轮数: 表一表二按 --repeat 轮, 表三表四里有几秒级的算子, 压到 SLOW_ROUNDS 轮
 SLOW_ROUNDS = 2
@@ -515,11 +525,21 @@ def scene_determinism(path, seg, frame):
     print("")
     print("场景确定性: %s" % info)
     b, _ = scene_frame(mod, seg, frame)
-    ha = hashlib.sha256(a.tobytes()).hexdigest()
-    hb = hashlib.sha256(b.tobytes()).hexdigest()
-    print("  第一次 %s" % ha[:32])
-    print("  第二次 %s" % hb[:32])
-    if ha == hb:
+    pa = os.path.join(tempfile.gettempdir(), "_scene_hash_a.png")
+    pb = os.path.join(tempfile.gettempdir(), "_scene_hash_b.png")
+    a.save(pa)
+    b.save(pb)
+    ha, hb = _sha_file(pa), _sha_file(pb)
+    ma = hashlib.sha256(a.tobytes()).hexdigest()
+    mb = hashlib.sha256(b.tobytes()).hexdigest()
+    for p in (pa, pb):
+        if os.path.exists(p):
+            os.remove(p)
+    print("  PNG 字节 第一次 %s" % ha[:32])
+    print("  PNG 字节 第二次 %s" % hb[:32])
+    print("  内存像素 第一次 %s" % ma[:32])
+    print("  内存像素 第二次 %s" % mb[:32])
+    if ha == hb and ma == mb:
         print("  一致: 这一帧只依赖时间, 种子与全局状态都没漏")
         return 0
     print("  不一致: 有随机源没定死, 检查种子, 全局状态与时间相关的取值")
@@ -576,19 +596,23 @@ def frame_hash(spec):
     画面只依赖时间这条底线的可执行判据. 种子没定死, 或者场景读了全局状态/当前时间,
     两次结果就会分叉; 分批并行渲染时每个进程各分叉一次, 成片里会出现随机出现的元素
     """
-    a = whole_frame(spec, os.path.join(tempfile.gettempdir(), "_dsh_hash_a.png"))
-    b = whole_frame(spec, os.path.join(tempfile.gettempdir(), "_dsh_hash_b.png"))
-    ha = hashlib.sha256(a.tobytes()).hexdigest()
-    hb = hashlib.sha256(b.tobytes()).hexdigest()
-    for p in (os.path.join(tempfile.gettempdir(), "_dsh_hash_a.png"),
-              os.path.join(tempfile.gettempdir(), "_dsh_hash_b.png")):
+    pa = os.path.join(tempfile.gettempdir(), "_dsh_hash_a.png")
+    pb = os.path.join(tempfile.gettempdir(), "_dsh_hash_b.png")
+    a = whole_frame(spec, pa)
+    b = whole_frame(spec, pb)
+    ha, hb = _sha_file(pa), _sha_file(pb)
+    ma = hashlib.sha256(a.tobytes()).hexdigest()
+    mb = hashlib.sha256(b.tobytes()).hexdigest()
+    for p in (pa, pb):
         if os.path.exists(p):
             os.remove(p)
     print("")
     print("确定性: 同一帧渲两次")
-    print("  第一次 %s" % ha[:32])
-    print("  第二次 %s" % hb[:32])
-    if ha == hb:
+    print("  PNG 字节 第一次 %s" % ha[:32])
+    print("  PNG 字节 第二次 %s" % hb[:32])
+    print("  内存像素 第一次 %s" % ma[:32])
+    print("  内存像素 第二次 %s" % mb[:32])
+    if ha == hb and ma == mb:
         print("  一致: 画面只依赖时间, 种子与全局状态都没漏")
         return 0
     print("  不一致: 有随机源没定死, 检查种子, 全局状态与时间相关的取值")

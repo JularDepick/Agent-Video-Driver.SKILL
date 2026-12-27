@@ -23,7 +23,7 @@
   MEM_BLOCKED_GB             可用内存低于它时判定 blocked
   FRAME_PNG_MB               每帧 PNG 的体积估计
   VIDEO_FPS                  成片帧率, 用来把帧数折成时长
-  OUT_MB_PER_30S             成片按 1080p 每 30 秒的体积估计
+  成片体积估计              每 30 秒成片体积上限取自 video_conf.SIZE_MB_PER_30S
   DISK_SAFETY                磁盘预估的安全系数
   PRESET_SLOW, PRESET_MEDIUM 允许给出的两档 preset
   PRIORITY                   固定给的进程优先级
@@ -42,6 +42,11 @@ import os
 import shutil
 import subprocess
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import video_conf
 
 # ----------------------------------------------------------------- 限额规则常量
 # 逻辑核数到并行度的换算
@@ -73,9 +78,9 @@ HW_ENCODERS = (
 )
 
 # 体积估计与安全系数
+# 每 30 秒成片体积上限取自 video_conf.SIZE_MB_PER_30S, 不在本文件另写一份
 FRAME_PNG_MB = 0.25
 VIDEO_FPS = 30.0
-OUT_MB_PER_30S = 15.0
 DISK_SAFETY = 1.6
 MEM_BLOCKED_GB = 1.5
 
@@ -317,6 +322,11 @@ class ResourceReport:
         self.audio = audio
         self.sample = sample
         self.force = force
+        # 原因, 警告与拦截标记必须先建好, 下面解析画幅失败时才有的 append
+        self.reasons = []
+        self.warnings = []
+        self.blocked = False
+        self.src = {}
         # 画幅折算系数: 预估基准是 1920x1080, 自定义画幅按面积比例放大或缩小
         # 三档预设 (16:9, 9:16, 1:1) 的面积与基准相同, 系数恒为 1
         self.aspect_k = 1.0
@@ -326,10 +336,6 @@ class ResourceReport:
                 self.aspect_k = max(0.01, (float(w) * float(h)) / (1920.0 * 1080.0))
             except Exception:
                 self.warnings.append("画幅 %r 解析不了, 预估按 1920x1080 基准算" % (aspect,))
-        self.reasons = []
-        self.warnings = []
-        self.blocked = False
-        self.src = {}
         self.need_detail = None
         self.psutil_mod = load_psutil()
         self.cpu = self.probe_cpu()
@@ -395,7 +401,7 @@ class ResourceReport:
             self.warnings.append("未给 --frames, 跳过磁盘占用预估, 也就不会因磁盘判定拦截")
             return None
         png_mb = float(self.frames) * FRAME_PNG_MB * self.aspect_k
-        out_mb = (float(self.frames) / VIDEO_FPS / 30.0) * OUT_MB_PER_30S * self.aspect_k
+        out_mb = (float(self.frames) / VIDEO_FPS / 30.0) * video_conf.SIZE_MB_PER_30S * self.aspect_k
         audio_mb = 0.0
         if self.audio:
             try:

@@ -39,7 +39,8 @@
 已过, 抽到的是下一帧, 整个卡点验收会偏一帧.
 代价是每次抽帧都要从片头解码, 长片耗时随抽帧数线性增长, 所以长片可以只对可疑段落传参.
 
-出口码 0 表示跑完, 1 表示时长或帧率偏差超过 1 帧, 2 表示输入文件缺失.
+出口码 0 表示全部判据通过; 1 表示时长/帧率偏差, 空场/平板/过暗/相邻屏重复/锚点偏移/
+首帧全黑, 或抽到 0 帧; 2 表示输入文件缺失或量测失败.
 只依赖标准库 + numpy + Pillow, 不联网, 产物全部写进 --out 目录(默认 temp/qa).
 """
 import argparse
@@ -50,7 +51,11 @@ import subprocess
 import sys
 import time
 
-import numpy as np
+try:
+    import numpy as np
+    HAVE_NP = True
+except Exception:
+    HAVE_NP = False
 
 # 帧名与编码参数取自共享定义 (scripts/video_conf.py), 不在本文件另写一份
 
@@ -271,9 +276,18 @@ def load_plan(path):
 
 
 # ----------------------------------------------------------------- 图像读数
+def _open_rgb(path):
+    """打开帧并合成到 RGB: 带 alpha 的帧先把 alpha 合成到底色上, 不直接 convert 丢通道"""
+    im = Image.open(path)
+    if im.mode in ("RGBA", "LA", "PA"):
+        bg = Image.new("RGB", im.size, (8, 10, 14))
+        bg.paste(im, mask=im.split()[-1])
+        return bg
+    return im.convert("RGB")
+
+
 def load_rgb(path):
-    im = Image.open(path).convert("RGB")
-    return np.asarray(im).astype(np.float32)
+    return np.asarray(_open_rgb(path)).astype(np.float32)
 
 
 def lum_of(a):
@@ -623,7 +637,7 @@ def screen_table(got):
             print("  屏 %d 平均亮度 %.1f, 唯一色 %d, 饱和度 %.4f, 判定 %s; "
                   "反查用 scene_module.py screen %d"
                   % (n, mean, uniq, sat, "/".join(kinds), n))
-    return rows
+    return {"rows": rows, "flats": flats, "suspects": suspects}
 
 
 def bg_diff_table(got, bg_path):
@@ -755,13 +769,15 @@ def anchor_check(video, anchor_n, screens, outdir, fps, dur):
     print("  逐帧差分 (相邻帧对, 标后一帧的帧号):")
     print("    " + "  ".join("f%d %.2f" % (f, d) for f, d in diffs))
     peak_f, peak_v = max(diffs, key=lambda x: x[1])
+    aligned = peak_f == f0
     print("  峰值帧 f%d (值 %.2f), 给定 f%d, 相差 %d 帧  [%s]"
           % (peak_f, peak_v, f0, abs(peak_f - f0),
-             "卡点对齐" if peak_f == f0 else "有偏移"))
+             "卡点对齐" if aligned else "有偏移"))
     for _, p, _ in frames:
         if os.path.exists(p):
             os.remove(p)
-    return {"n": anchor_n, "t": t, "frame": f0, "peak": peak_f, "mae": m, "ratio": ratio}
+    return {"n": anchor_n, "t": t, "frame": f0, "peak": peak_f, "mae": m,
+            "ratio": ratio, "aligned": aligned}
 
 
 def main(argv=None):
@@ -775,6 +791,13 @@ def main(argv=None):
     ap.add_argument("--bg", default=None,
                     help="纯背景图片路径; 给定时每屏帧与它逐像素相减, 报显著差异的包围盒")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
+
+    # numpy 与 Pillow 是视觉终检的必需依赖; 缺任一不静默跳过判据, 直接按环境错误退出 2
+    if not HAVE_NP or not HAVE_PIL:
+        missing = [n for n, ok in (("numpy", HAVE_NP), ("Pillow", HAVE_PIL)) if not ok]
+        print("环境错误: 缺 %s, 视觉终检跑不起来; 装好依赖后再验收, 不按通过放行"
+              % ", ".join(missing))
+        return 2
 
     frames_mode = os.path.isdir(a.video)
     if not frames_mode and not os.path.exists(a.video):
@@ -832,22 +855,39 @@ def main(argv=None):
         print("  跳过清单:")
         for n, t, why in skipped:
             print("    屏 %d  t=%.3f s  %s" % (n, t, why))
+    # 帧目录为空或一个屏都没抽到, 视觉判据等于没跑, 不能按通过交付
+    if not got:
+        bad.append("抽到 0 帧: 帧目录为空或全部抽帧失败, 无法做视觉终检")
 
     rows = []
     if not HAVE_PIL:
-        print("")
-        print("[警告] 没有 Pillow, 跳过亮度读数, 锚点 MAE 与拼图")
+        print("环境错误: 没有 Pillow, 视觉判据无法产出; 不按通过放行, 退出 2")
+        return 2
     else:
-        rows = screen_table(got)
+        qa_out = screen_table(got)
+        rows = qa_out["rows"]
+        for n, mean, uniq, _sat, kinds in qa_out["flats"]:
+            bad.append("屏 %d %s (平均亮度 %.1f, 唯一色 %d)"
+                       % (n, "/".join(kinds), mean, uniq))
+        for n, d, kind in qa_out["suspects"]:
+            bad.append("屏 %d 与上一屏疑似%s (MAE %.2f)" % (n, kind, d))
         if a.bg:
             bg_diff_table(got, a.bg)
         if not frames_mode:
-            first_frame_check(a.video, a.out, fps)
+            ff = first_frame_check(a.video, a.out, fps)
+            if ff is None:
+                bad.append("首帧抽帧失败, 无法检查封面是否全黑")
+            elif ff["mean"] < FIRST_FRAME_LUMA:
+                bad.append("首帧平均亮度 %.1f 低于 %.1f, 封面接近全黑"
+                           % (ff["mean"], FIRST_FRAME_LUMA))
         anchors = []
         for n in a.anchor:
             r = anchor_check(a.video, n, plan["screens"], a.out, fps, dur)
             if r:
                 anchors.append(r)
+                if not r["aligned"]:
+                    bad.append("锚点屏 %d 切点帧偏移: 差分峰值落在 f%d, 给定 f%d"
+                               % (n, r["peak"], r["frame"]))
         if a.anchor and not anchors:
             print("  锚点全部未通过, 检查锚点屏号是否落在计划内, 或切点是否离片头片尾不足 %d 帧"
                   % ANCHOR_SPAN)

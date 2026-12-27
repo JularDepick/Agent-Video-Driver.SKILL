@@ -15,6 +15,7 @@
 """
 import argparse
 import os
+import re
 import sys
 
 from PIL import Image
@@ -29,9 +30,21 @@ import video_conf as _video_conf
 
 
 MAX_FRAMES = 120
-# 与 canvas.FRAME_PATTERN 保持一致; 不 import canvas, 单独复制走也能跑
 # 帧名取自共享定义, 不在这里写第二份
 FRAME_PATTERN = _video_conf.FRAME_PATTERN
+# 帧名反解正则: 由 FRAME_PATTERN (n%05d.png) 反解, 帧名规则唯一真源仍是 video_conf,
+# 不按固定切片取数字段
+FRAME_RE = re.compile(re.escape(FRAME_PATTERN).replace("%05d", r"(\d+)"))
+
+
+def _open_rgb(path):
+    """打开帧并合成到 RGB: 带 alpha 先合成到底色, 不直接 convert 丢通道"""
+    im = Image.open(path)
+    if im.mode in ("RGBA", "LA", "PA"):
+        bg = Image.new("RGB", im.size, (8, 10, 14))
+        bg.paste(im, mask=im.split()[-1])
+        return bg
+    return im.convert("RGB")
 
 
 def frame_paths(frames, frm, to, every):
@@ -68,13 +81,16 @@ def main():
     if not os.path.isdir(a.frames):
         print("帧目录不存在: %s" % a.frames)
         return 2
-    names = sorted(n for n in os.listdir(a.frames)
-                   if n.startswith("n") and n.endswith(".png"))
+    names = []
+    for n in os.listdir(a.frames):
+        m = FRAME_RE.match(n)
+        if m:
+            names.append((int(m.group(1)), n))
+    names.sort()
     if not names:
-        print("%s 下没有 n%05d.png" % a.frames)
+        print("%s 下没有 %s 帧" % (a.frames, FRAME_PATTERN))
         return 2
-    first = int(names[0][1:6])
-    last = int(names[-1][1:6])
+    first, last = names[0][0], names[-1][0]
 
     frm = first if a.frm is None else max(first, a.frm)
     to = last if a.to is None else min(last, a.to)
@@ -96,11 +112,10 @@ def main():
         print("--width 至少 32, --fps 要大于 0")
         return 2
 
-    base = Image.open(picked[0][1]).convert("RGB")
+    base = _open_rgb(picked[0][1])
     w = int(a.width)
     h = max(1, int(round(base.height * w / float(base.width))))
-    frames = [Image.open(p).convert("RGB").resize((w, h), Image.LANCZOS)
-              for _, p in picked]
+    frames = [_open_rgb(p).resize((w, h), Image.LANCZOS) for _, p in picked]
 
     # 统一调色板: 逐帧各自量化会让同一块背景在帧间跳色, 看起来像闪
     k = min(len(frames), 8)

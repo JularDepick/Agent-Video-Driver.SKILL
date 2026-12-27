@@ -52,8 +52,9 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-# 字体表与 canvas.FONT_PATH 同源, 定义在 font_paths.py; 拿不到 canvas 时用这张兜底表
-FALLBACK_FONTS = dict(_font_paths.DEFAULT_FONTS)
+# 字体表与 canvas.FONT_PATH 同源, 定义在 font_paths.py; 拿不到 canvas 时用这张兜底表.
+# 缺省表走平台感知的 default_paths(), 跨平台不拿一组 Windows 路径
+FALLBACK_FONTS = _font_paths.default_paths()
 
 # 文字绘制调用的参数位置: 0 是位置元组, 1 是字符串, 2 是字号或目标宽度
 TEXT_CALLS = {
@@ -178,9 +179,11 @@ def module_constants(path):
     except (OSError, SyntaxError):
         return out
     for node in tree.body:
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-            continue
-        tgt = node.targets[0]
+        tgt = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            tgt = node.targets[0]
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            tgt = node.target
         if isinstance(tgt, ast.Name):
             out[tgt.id] = node.value
     return out
@@ -234,6 +237,11 @@ class Resolver:
                 return a * b
             if isinstance(node.op, ast.Div):
                 return None if b == 0 else a / b
+        if isinstance(node, ast.Tuple) and len(node.elts) == 2:
+            x = self.value(node.elts[0])
+            y = self.value(node.elts[1])
+            if x is not None and y is not None:
+                return (x, y)
         return None
 
     def name(self, key):
@@ -304,15 +312,20 @@ def ink_rect(s, x, y, size, kind, anchor, fonts, ss=2):
     return {"left": x + x0, "top": y + y0, "right": x + x1, "bottom": y + y1}, ""
 
 
-def fit_size(s, target_w, kind, fonts, track=0.0, lo=12.0, hi=240.0, iters=24):
-    """复刻 canvas.fit_size 的二分反解, 让 text_fit 的字号也能静态算出来"""
+def fit_size(s, target_w, kind, fonts, track=0.0, ss=2, lo=12.0, hi=240.0, iters=24):
+    """复刻 canvas.fit_size 的二分反解, 让 text_fit 的字号也能静态算出来
+
+    字距 track 是字号的倍数, canvas._char_layout 里按每个字符加 track*size*SS,
+    反解宽度时不能漏掉这一项, 否则带正字距的文本会被算窄, 字号反解偏大
+    """
     path = fonts.get(kind)
     if not path or not os.path.exists(path):
         return None
 
     def width(sz):
         f = ImageFont.truetype(path, max(6, int(round(sz))))
-        return ImageDraw.Draw(Image.new("L", (8, 8))).textlength(s, font=f)
+        base = ImageDraw.Draw(Image.new("L", (8, 8))).textlength(s, font=f)
+        return base + track * sz * ss * len(s)
 
     if width(hi) <= target_w:
         return hi
@@ -429,10 +442,17 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
             unresolved.append({"line": line, "call": fn.attr, "why": why,
                                "text": s_hint, "source": snippet})
 
-        if len(node.args) < 2:
-            bail("位置或文本是关键字参数, 静态抽不到")
+        pos = node.args[0] if len(node.args) >= 1 else (
+            kwarg(node, "xy") or kwarg(node, "pos") or kwarg(node, "p"))
+        if pos is None:
+            bail("位置是关键字参数但没有 xy/pos 实参")
             continue
-        pos = node.args[0]
+        # 别名链: p = (X, Y) 这种先把名字解析成元组, 再取两个分量
+        if isinstance(pos, ast.Name):
+            resolved = resolver.value(pos)
+            if isinstance(resolved, tuple):
+                pos = ast.Tuple(elts=[ast.Constant(resolved[0]),
+                                      ast.Constant(resolved[1])], ctx=ast.Load())
         if not (isinstance(pos, ast.Tuple) and len(pos.elts) == 2):
             bail("位置不是二元元组字面量")
             continue
@@ -448,7 +468,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
             kind = DEFAULT_KIND
 
         if "parts" in spec:
-            parts = node.args[1]
+            parts = node.args[1] if len(node.args) >= 2 else kwarg(node, "parts")
             if not isinstance(parts, (ast.List, ast.Tuple)):
                 bail("rich 的 parts 不是列表字面量")
                 continue
@@ -479,7 +499,11 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
                 cur = rect["right"]
             continue
 
-        s_node = node.args[1]
+        s_node = node.args[1] if len(node.args) >= 2 else (
+            kwarg(node, "text") or kwarg(node, "s") or kwarg(node, "label"))
+        if s_node is None:
+            bail("文本是关键字参数但没有 text/s 实参")
+            continue
         if not isinstance(s_node, ast.Constant) or not isinstance(s_node.value, str):
             bail("文本不是字符串字面量 (拼接或变量)")
             continue
@@ -498,7 +522,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
             if tw is None:
                 bail("text_fit 的目标宽度算不出数值", s)
                 continue
-            size = fit_size(s, tw, kind, fonts, track)
+            size = fit_size(s, tw, kind, fonts, track, ss)
             if size is None:
                 bail("text_fit 的字号反解失败 (字体缺失)", s)
                 continue

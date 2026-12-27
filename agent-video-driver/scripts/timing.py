@@ -2,7 +2,7 @@
 """
 文案到拍表排程器: 把一屏一句的文案排到音乐拍网格上
 
-  python scripts/timing.py script.md --bpm 100 --bars 45 --anchor 8:21 --json temp/plan.json --md temp/plan.md
+  python scripts/timing.py script.md --bpm 112.89 --bars 75 --anchor 8:21 --json temp/plan.json --md temp/plan.md
   python scripts/timing.py script.md --bpm 100 --bars "5-21,14-30,75-end" --anchor 8:21 --source-bars 96
   python scripts/timing.py script.md --bpm 120 --meter 4 --fix 6:5 --fix 11:3
 
@@ -582,7 +582,8 @@ def main():
     if bars_total is not None:
         music_bars = bars_total
     elif open_src is None:
-        music_bars = fixed_total
+        # 未给 --bars: 按内容所需定总时长, 至少留 1 小节; fixed_total 此时也是 None
+        music_bars = max(content_bars, 1)
     else:
         # 开放尾段: 截到排程所需, 最少留 1 小节, 锚点已经把屏推到更后面时也要够长
         music_bars = max(fixed_total + 1, content_bars)

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-起一个新的视频工程: 建目录结构, 把技能脚本复制成自包含副本, 生成四份骨架
+起一个新的视频工程: 建目录结构, 把技能脚本复制成自包含副本, 生成 prompts 与骨架
 
 手工照抄 templates 容易漏文件, 也容易把顶部常量改错一处; 这个脚本把这几步一次做完,
 并把 BPM, 时长, 帧率, 画幅, 帧目录前缀写进工程根的 theme.py (唯一配置源),
@@ -8,7 +8,7 @@
 
   python scripts/new_project.py ..\\my-video --bpm 100 --dur 108 --prefix proj
   python scripts/new_project.py ..\\my-video --preset <预设id> --prefix proj
-  python scripts/new_project.py ..\\my-video --bpm 120 --dur 30 --prefix teaser --style neon-hud
+  python scripts/new_project.py ..\\my-video --bpm 120 --dur 30 --prefix teaser --style <风格牌id>
 
 预设: --preset <id> 读 templates/<id>/preset.md 的默认值 (画幅, fps, BPM, 时长),
 有预设版 theme.py / scene_module.py / prompts/ 覆盖件 / 说明文档时优先用预设版,
@@ -97,6 +97,26 @@ def resolve_aspect(args):
             return False
         return (args.width, args.height)
     return None
+
+
+PREFIX_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+
+
+def validate_prefix(prefix):
+    """帧目录前缀白名单: 只许小写字母, 数字与下划线, 杜绝路径分隔与 .. 穿越"""
+    if not PREFIX_RE.match(prefix):
+        print("--prefix 只允许小写字母, 数字与下划线, 1 到 32 个字符, 收到 %r" % prefix)
+        return False
+    return True
+
+
+def validate_project_path(project):
+    """工程路径拒绝 .. 穿越段与空分量; 不允许把帧前缀当路径拼出上级目录"""
+    parts = [p for p in re.split(r"[\\/]", project) if p]
+    if any(p == ".." for p in parts):
+        print("工程路径不能包含 .. 穿越段: %s" % project)
+        return False
+    return True
 
 
 def seg_tables(bpm, dur):
@@ -293,6 +313,8 @@ def main():
         print("找不到技能内的 scripts/ 或 templates/, 本脚本要在技能目录里运行")
         return 2
 
+    if not validate_project_path(a.project):
+        return 2
     project = os.path.abspath(a.project)
     if os.path.exists(project) and os.listdir(project) and not a.force:
         print("目标目录非空: %s" % project)
@@ -300,8 +322,7 @@ def main():
         return 2
 
     prefix = a.prefix or re.sub(r"[^0-9a-zA-Z_]+", "_", os.path.basename(project)).strip("_").lower()
-    if not prefix:
-        print("推不出帧目录前缀, 请用 --prefix 指定")
+    if not validate_prefix(prefix):
         return 2
 
     for d in ("prompts", "temp", "audio", "out", "scripts"):
@@ -318,7 +339,14 @@ def main():
         with open(theme_src, encoding="utf-8") as f:
             theme_text = f.read()
         try:
-            theme_text, bars, n_seg = patch_theme(theme_text, bpm, dur, fps, prefix, wh)
+            if preset_item:
+                # 预设分支: 只覆写命令行显式给的输入常量, 保留预设 theme 自带的
+                # SEG / SEG_OF_DEMO / SCREEN_COUNT 屏数表, 不拍平成全 1 或按 BPM/DUR 重算覆盖
+                theme_text = patch_input_constants(
+                    theme_text, bpm, dur, fps, prefix, wh, "templates/theme.py")
+                bars, n_seg = seg_tables(bpm, dur)[:2]
+            else:
+                theme_text, bars, n_seg = patch_theme(theme_text, bpm, dur, fps, prefix, wh)
         except RuntimeError as e:
             print(str(e))
             return 2
@@ -340,7 +368,13 @@ def main():
     with open(src, encoding="utf-8") as f:
         text = f.read()
     try:
-        text, bars, n_seg = patch_scene_module(text, bpm, dur, fps, prefix, wh)
+        if preset_item:
+            # 预设分支同样只改输入常量, 保留预设场景模块自带的段落表, 回退常量与预设 theme 一致
+            text = patch_input_constants(
+                text, bpm, dur, fps, prefix, wh, "templates/scene_module.py")
+            bars, n_seg = seg_tables(bpm, dur)[:2]
+        else:
+            text, bars, n_seg = patch_scene_module(text, bpm, dur, fps, prefix, wh)
     except RuntimeError as e:
         print(str(e))
         return 2
@@ -422,6 +456,10 @@ def main():
             print("  硬规则: 使用本模板时必须直接使用该 BGM; 用户未明确要求额外音频时, 不得改用程序化配乐或静默")
         else:
             print("  预设未声明自带 BGM, 配乐按确认单选择或用户自备")
+    if preset_item:
+        # 预设分支不再静默吞掉 --style/--tone/--seed: 给了就交给 style_lottery 落到工程
+        if a.style or a.tone or a.seed is not None:
+            write_style(project, a.style, a.seed, a.tone)
     else:
         write_style(project, a.style, a.seed, a.tone)
 

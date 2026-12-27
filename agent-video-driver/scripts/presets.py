@@ -30,7 +30,7 @@ SCRIPTS = os.path.join(SKILL, "scripts")
 
 CORE_DEFAULTS = {"aspect": "16:9", "fps": 30, "bpm": 100.0, "dur": 108.0}
 ASPECTS = ("16:9", "9:16", "1:1")
-PROMPT_SLOTS = ("brief.md", "requirements.md", "coverage.md",
+PROMPT_SLOTS = ("brief.md", "stage-prompt.md", "requirements.md", "coverage.md",
                 "style-and-score.md", "screen-script.md", "storyboard.md")
 
 # 预设版 theme.py 与 scene_module.py 必须保留的锚点行, 缺一条 new_project 的 patch 就会失败

@@ -36,9 +36,11 @@ if _HERE not in sys.path:
 import video_conf as _video_conf
 
 
-# 帧名取自共享定义, 不在这里写第二份
+# 帧名与阈值取自共享定义, 不在这里写第二份
 FRAME_PATTERN = _video_conf.FRAME_PATTERN
-PSNR_FLOOR = 45.0
+PSNR_FLOOR = float(getattr(_video_conf, "PSNR_MIN_DB", 45.0))
+# 由 FRAME_PATTERN (n%05d.png) 反解出帧号正则, 帧名规则唯一真源仍是 video_conf
+FRAME_RE = re.compile(re.escape(FRAME_PATTERN).replace("%05d", r"(\d+)"))
 
 
 def count_frames(frames):
@@ -48,9 +50,10 @@ def count_frames(frames):
     n = 0
     mx = -1
     for name in os.listdir(frames):
-        if name.startswith("n") and name.endswith(".png") and name[1:-4].isdigit():
+        m = FRAME_RE.match(name)
+        if m:
             n += 1
-            mx = max(mx, int(name[1:-4]))
+            mx = max(mx, int(m.group(1)))
     return n, mx
 
 
@@ -153,8 +156,9 @@ def main(argv=None):
     print("对齐   : %s  视频流 %s 帧"
           % (a.video, ("%d" % vnb) if vnb else "未知"))
     if vnb and abs(vnb - total) > 1:
-        print("[警告] 帧数差 %d 帧: 视频流与源帧不是同一条视频, 结果不可信, 先查 --redo"
+        print("不合格: 帧数差 %d 帧, 视频流与源帧不是同一条视频, PSNR 结果不可信; 先查 --redo"
               % abs(vnb - total))
+        return 1
     if a.count:
         print("抽检   : 只量前 %d 帧" % a.count)
 

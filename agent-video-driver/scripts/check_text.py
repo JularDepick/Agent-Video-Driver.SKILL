@@ -48,8 +48,9 @@ except (AttributeError, ValueError):
 import numpy as np
 from PIL import Image, ImageDraw
 
-# 与 canvas.FONT_PATH 同一份定义 (font_paths.py): 字形体检必须体检渲染真正会用的字体
-FONTS = dict(_font_paths.DEFAULT_FONTS)
+# 与 canvas.FONT_PATH 同一份定义 (font_paths.py): 字形体检必须体检渲染真正会用的字体;
+# 缺省表走平台感知的 default_paths(), 跨平台不拿一组 Windows 路径
+FONTS = _font_paths.default_paths()
 PUA = "\ue000"
 DEFAULT_TEXTS = [
     "坐标系 · 向量", "2026 诺贝尔化学奖", "不对称有机合成中的非线性效应与自催化",
@@ -109,6 +110,44 @@ def texts_from_plan(path):
             if isinstance(s, dict) and s.get("text"):
                 out.append(str(s["text"]))
     return out
+
+
+def font_overrides(path):
+    """
+    解析场景模块或 theme 里 configure(FONT_PATH={...}) 的字体键 -> 路径字面量覆盖
+
+    体检必须用渲染期真正生效的字体表: 只查缺省表会漏掉工程在 theme 或
+    场景模块顶部写的 FONT_PATH 覆盖, 出现"体检报缺字形, 渲染其实正常"的假警报.
+    字典值不是字符串字面量时 (取值函数, 变量) 不收, 交给渲染期审计兜底.
+    """
+    out = {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            tree = ast.parse(f.read(), filename=path)
+    except (OSError, SyntaxError):
+        return out
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        for kw in node.keywords:
+            if kw.arg != "FONT_PATH" or not isinstance(kw.value, ast.Dict):
+                continue
+            for k, v in zip(kw.value.keys, kw.value.values):
+                if isinstance(k, ast.Constant) and isinstance(k.value, str) \
+                        and isinstance(v, ast.Constant) and isinstance(v.value, str):
+                    out[k.value] = v.value
+    return out
+
+
+def apply_source_fonts(source_path):
+    """把场景模块与其同目录 theme.py 的 FONT_PATH 覆盖并进体检字体表, 返回覆盖说明"""
+    merged = {}
+    theme_path = os.path.join(os.path.dirname(os.path.abspath(source_path)), "theme.py")
+    for p in (theme_path, source_path):
+        if os.path.exists(p):
+            merged.update(font_overrides(p))
+    FONTS.update(merged)
+    return sorted(merged)
 
 
 def _docstring_ids(tree):
@@ -369,7 +408,6 @@ def texts_from_source(path, with_docstring=False, drawn_only=False):
 # 但"不认识的 token 到底是开关还是文本"必须分清, 否则拼错的开关会被当成文本,
 # 体检一段错的字符串然后报绿灯. 这里显式列出合法集合来分这一刀.
 KNOWN_FLAGS = ("--with-docstring", "--drawn-only", "--help", "-h")
-KNOWN_OPTS = ("--font", "--from-plan", "--from-source", "--call-kind")
 
 
 def usage():
@@ -412,22 +450,32 @@ def main():
             if i + 1 >= len(args):
                 print("--from-plan 需要 plan.json 路径")
                 return 2
-            sources.append(("--from-plan %s" % args[i + 1],
-                            texts_from_plan(args[i + 1])))
+            try:
+                got = texts_from_plan(args[i + 1])
+            except (OSError, ValueError) as e:
+                print("错误: 读 %s 失败: %s" % (args[i + 1], e))
+                return 2
+            sources.append(("--from-plan %s" % args[i + 1], got))
             i += 2
         elif args[i] == "--from-source":
             if i + 1 >= len(args):
                 print("--from-source 需要场景模块路径")
                 return 2
-            if drawn_only:
-                # 这一档连字体键一起抽出来: 只有真正用 mono 画的中文才算缺字形,
-                # 拿中文文案去撞 mono 是纯噪声, 实测模板里 21 个汉字全是这种误报
-                pairs.extend(drawn_text_pairs(args[i + 1], with_docstring, call_kinds))
-                sources.append(("--from-source %s --drawn-only" % args[i + 1],
-                                [t for t, _k in pairs]))
-            else:
-                sources.append(("--from-source %s" % args[i + 1],
-                                texts_from_source(args[i + 1], with_docstring, False)))
+            src_path = args[i + 1]
+            try:
+                apply_source_fonts(src_path)
+                if drawn_only:
+                    # 这一档连字体键一起抽出来: 只有真正用 mono 画的中文才算缺字形,
+                    # 拿中文文案去撞 mono 是纯噪声, 实测模板里 21 个汉字全是这种误报
+                    pairs.extend(drawn_text_pairs(src_path, with_docstring, call_kinds))
+                    sources.append(("--from-source %s --drawn-only" % src_path,
+                                    [t for t, _k in pairs]))
+                else:
+                    sources.append(("--from-source %s" % src_path,
+                                    texts_from_source(src_path, with_docstring, False)))
+            except (OSError, ValueError, SyntaxError) as e:
+                print("错误: 读 %s 失败: %s" % (src_path, e))
+                return 2
             i += 2
         elif args[i] == "--with-docstring":
             i += 1

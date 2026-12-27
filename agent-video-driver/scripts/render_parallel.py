@@ -150,10 +150,16 @@ def main(argv=None):
             time.sleep(POLL_SEC)
         print("")
     except KeyboardInterrupt:
-        print("\n收到中断: 保留已渲好的帧, 各进程将被终止")
+        print("\n收到中断: 保留已渲好的帧, 各进程将被终止并收尸")
         for _, _, _, p in procs:
             if p.poll() is None:
                 p.terminate()
+        for _, _, _, p in procs:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
         return 130
 
     failed = []

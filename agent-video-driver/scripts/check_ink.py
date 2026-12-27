@@ -29,6 +29,11 @@ import json
 import os
 import sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import video_conf as _vc
+
 import numpy as np
 from PIL import Image
 
@@ -41,8 +46,8 @@ for _stream in (sys.stdout, sys.stderr):
 # 与底板亮度差超过这个值才算墨迹: 40 是 8 位 luma 上"肉眼能确定这里有东西"的量级,
 # 再低就会把底噪, 颗粒与 JPEG 振铃一起收进来
 INK_DIFF = 40.0
-# 默认覆盖率下限; 中文墨迹在自己墨迹框里通常占 20% 以上, 2% 是"确实画了字"的宽松下限
-DEFAULT_MIN_COVERAGE = 0.02
+# 默认覆盖率下限; 阈值唯一真源是 video_conf.INK_MIN_RATIO, 这里不另写一份
+DEFAULT_MIN_COVERAGE = float(getattr(_vc, "INK_MIN_RATIO", 0.02))
 # 外扩圈宽度取框高的这个倍数, 至少 2 px: 框高比框宽更能代表字号量级, 而框宽常常横跨整屏
 DEFAULT_PAD_RATIO = 0.15
 PAD_MIN = 2
@@ -86,17 +91,22 @@ def preview(s, n=18):
 
 def load_blocks(path):
     """
-    读 check_layout.py --json 的落盘结果, 返回 (可用框, 跳过清单)
+    读 check_layout.py --json 的落盘结果, 返回 (可用框, 跳过清单, 未解析清单)
 
     字段名按 check_layout.py 里写 JSON 的那一段对齐: 顶层 blocks 是块数组, 每块带
     line / func / call / text / kind / size / anchor / rect{left,top,right,bottom} / source.
-    缺 rect 或 rect 不是数值的块按跳过处理并提示, 不猜坐标
+    缺 rect 或 rect 不是数值的块按跳过处理并提示, 不猜坐标.
+    unresolved 是静态解析不出几何的调用清单: 这些框既没被版面体检覆盖, 也无法在
+    帧上量墨迹, 必须带进退出条件, 不能两条检查一起漏检.
     """
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     raw = data.get("blocks", []) if isinstance(data, dict) else data
+    unresolved = data.get("unresolved", []) if isinstance(data, dict) else []
+    if not isinstance(unresolved, list):
+        unresolved = []
     if not isinstance(raw, list):
-        return [], [{"text": "", "why": "JSON 里没有 blocks 数组, 认不出框"}]
+        return [], [{"text": "", "why": "JSON 里没有 blocks 数组, 认不出框"}], unresolved
     blocks = []
     skipped = []
     for item in raw:
@@ -132,7 +142,7 @@ def load_blocks(path):
                        "size": size,
                        "box": box,
                        "source": item.get("source", "")})
-    return blocks, skipped
+    return blocks, skipped, unresolved
 
 
 def frame_luma(path):
@@ -336,7 +346,7 @@ def main(argv=None):
         return 2
 
     try:
-        blocks, skipped = load_blocks(args.blocks)
+        blocks, skipped, unresolved = load_blocks(args.blocks)
     except (OSError, ValueError) as e:
         print("错误: 读 --blocks 失败: %s" % e)
         return 2
@@ -404,13 +414,23 @@ def main(argv=None):
 
     print_notes(results, skipped, args.min_coverage)
 
-    if total_fail:
+    if unresolved:
+        print("")
+        print("[未解析] %d 处调用在静态版面体检里算不出几何, 帧上也量不到墨迹, 不能放行:"
+              % len(unresolved))
+        for u in unresolved[:12]:
+            print("  行 %s %s: %s" % (u.get("line", "-"), u.get("call", ""),
+                                       u.get("why", "")))
+        if len(unresolved) > 12:
+            print("  ... 另有 %d 处" % (len(unresolved) - 12))
+
+    if total_fail or unresolved:
         print("")
         print("建议: 先去查这些块到底画没画 (调用是不是被分支跳过了, 文本是不是空串, "
               "字色是不是被写成了底板色),")
         print("      再查底板与背景的明度差是不是低于 %.0f%%: 差太小时墨迹框里量不出覆盖率, "
               "得先调配色再谈判据" % (PLATE_DIFF_LOW * 100.0))
-    return 1 if total_fail else 0
+    return 1 if (total_fail or unresolved) else 0
 
 
 if __name__ == "__main__":

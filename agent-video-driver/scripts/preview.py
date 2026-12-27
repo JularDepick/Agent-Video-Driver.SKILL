@@ -109,9 +109,17 @@ def classify_edge(px, mag):
     return base
 
 
-def preview(path, cw=CW, ch=CH, ink=False, edge=False):
-    im = Image.open(path).convert("RGB")
-    a = np.asarray(im).astype(np.float32)
+def _load_rgb(path):
+    """打开帧并合成到 RGB 浮点数组: 带 alpha 先合成到底色, 不直接 convert 丢通道"""
+    im = Image.open(path)
+    if im.mode in ("RGBA", "LA", "PA"):
+        bg = Image.new("RGB", im.size, (8, 10, 14))
+        bg.paste(im, mask=im.split()[-1])
+        return np.asarray(bg).astype(np.float32)
+    return np.asarray(im.convert("RGB")).astype(np.float32)
+
+
+def preview_array(a, cw=CW, ch=CH, ink=False, edge=False):
     h, w, _ = a.shape
     bh, bw = h // ch, w // cw
     if bh < 1 or bw < 1:
@@ -163,21 +171,22 @@ def preview(path, cw=CW, ch=CH, ink=False, edge=False):
     return NL.join(lines), idx
 
 
-def stats(path):
-    im = Image.open(path).convert("RGB")
-    a = np.asarray(im).astype(np.float32)
+def stats_array(a):
     lum = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
-    out = {
+    return {
         "mean": float(lum.mean()),
         "p99": float(np.percentile(lum, 99)),
         "bright_frac": float((lum > 140).mean()),
         "dark_frac": float((lum < 30).mean()),
     }
-    return out
+
+
+def stats(path):
+    return stats_array(_load_rgb(path))
 
 
 def rgb(path):
-    return np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+    return _load_rgb(path)
 
 
 def mae(a, b):
@@ -204,7 +213,7 @@ def around(frames, idx, radius=3, ink=False, edge=False):
         if not os.path.exists(p):
             print("[警告] 缺帧 %s, 已跳过" % p)
             continue
-        items.append((i, p, rgb(p)))
+        items.append((i, p, _load_rgb(p)))
     if not items:
         print("帧目录 %s 下没有可读的 n%05d.png" % (frames, idx))
         return 2
@@ -214,13 +223,13 @@ def around(frames, idx, radius=3, ink=False, edge=False):
         d = None if prev is None else mae(prev, a)
         if d is not None:
             diffs.append((i, d))
-        s = stats(p)
+        s = stats_array(a)
         print("=" * 100)
         print("%s mean=%.1f p99=%.0f bright=%.3f dark=%.3f dmae_prev=%s%s%s"
               % (p, s["mean"], s["p99"], s["bright_frac"], s["dark_frac"],
                  "-" if d is None else "%.2f" % d,
                  "  ink" if ink else "", "  edge" if edge else ""))
-        txt, _ = preview(p, ink=ink, edge=edge)
+        txt, _ = preview_array(a, ink=ink, edge=edge)
         print(txt)
         prev = a
     print("=" * 100)

@@ -57,6 +57,8 @@ EXIT_FRAME_INTEGRITY = 6  # 帧完整性不合格: 编码前字节体检不通�
 EXIT_STATE_MISMATCH = 7   # 状态文件与本次配置不一致, 拒绝续跑
 EXIT_ENCODE = 8           # 编码或混音失败 (ffmpeg 自身报错)
 EXIT_STREAM_INFO = 9      # 成片流信息不合格: 色彩标签不是 bt709, 或音画不等长
+EXIT_LOUDNESS = 10       # 成片集成响度不在验收区间 [LUFS_MIN, LUFS_MAX]
+EXIT_PSNR = 11           # 编码前后 PSNR 低于下限 PSNR_MIN_DB
 EXIT_INTERRUPTED = 130    # 被中断, 断点已保留
 
 # 人读的一行摘要, 给脚本头部与文档共用. 改这里等于改三条地方的表述.
@@ -70,6 +72,8 @@ EXIT_MEANING = (
     (EXIT_STATE_MISMATCH, "状态文件与本次配置不一致, 拒绝续跑"),
     (EXIT_ENCODE, "编码或混音失败"),
     (EXIT_STREAM_INFO, "成片流信息不合格 (色彩标签或音画等长)"),
+    (EXIT_LOUDNESS, "成片集成响度不在验收区间"),
+    (EXIT_PSNR, "编码前后 PSNR 低于下限"),
     (EXIT_INTERRUPTED, "被中断, 断点已保留"),
 )
 
@@ -171,3 +175,17 @@ TRUE_PEAK_CEILING = -1.0      # 成片解码回来的真峰上限 (dBTP)
 AUDIO_BITRATE_K = 384         # 音轨码率, 256k 会把瞬态密集素材的解码真峰顶到 0 dBFS 以上
 SIZE_MB_PER_30S = 15.0        # 1080p 每 30 秒的体积上限 (CRF 18 到 20)
 INK_MIN_RATIO = 0.02          # 文字墨迹覆盖率下限, "框里有没有字"的唯一自动判据
+
+
+def lufs_in_range(value):
+    """集成响度是否落在验收区间; None (量不到) 由调用方按未核对处理, 不在此判不合格"""
+    if value is None:
+        return None
+    return LUFS_MIN <= float(value) <= LUFS_MAX
+
+
+def psnr_ok(value):
+    """编码前后 PSNR 是否达到下限; None (量不到) 由调用方按未核对处理"""
+    if value is None:
+        return None
+    return float(value) >= PSNR_MIN_DB

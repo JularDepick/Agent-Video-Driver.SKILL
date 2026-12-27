@@ -50,16 +50,17 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-# 配置表: 名称, 编码器, preset, 颗粒强度, 线程数倍数
+# 配置表: 名称, 编码器, 规范 preset (slow/medium/fast/veryfast, 经 video_conf 映射到各家档位),
+# 颗粒强度, 线程数倍数
 CONFIGS = [
     ("x264 veryfast", "libx264", "veryfast", 2, 1),
     ("x264 medium", "libx264", "medium", 2, 1),
     ("x264 medium 去颗粒", "libx264", "medium", 0, 1),
     ("x264 medium 线程加倍", "libx264", "medium", 2, 2),
     ("x264 slow", "libx264", "slow", 2, 1),
-    ("nvenc p6", "h264_nvenc", "p6", 2, 1),
-    ("nvenc p1", "h264_nvenc", "p1", 2, 1),
-    ("nvenc p6 去颗粒", "h264_nvenc", "p6", 0, 1),
+    ("nvenc medium", "h264_nvenc", "medium", 2, 1),
+    ("nvenc veryfast", "h264_nvenc", "veryfast", 2, 1),
+    ("nvenc medium 去颗粒", "h264_nvenc", "medium", 0, 1),
 ]
 
 
@@ -97,24 +98,12 @@ def suggest_threads():
 
 def color_args():
     """
-    显式写出 bt709 三个色彩标签与限幅范围
+    显式写出 bt709 三个色彩标签与限幅范围; 真源在 video_conf.py, 不在本文件另写一份
 
     与 assemble_core.py / assemble.ps1 的生产编码命令保持一致: 本脚本量出来的体积与
     PSNR 要能直接拿来当生产路线的标定, 参数差一项就标定不上了
     """
-    return ["-colorspace", "bt709", "-color_primaries", "bt709",
-            "-color_trc", "bt709", "-color_range", "tv"]
-
-
-def gop_args(fps, encoder, preset, crf):
-    """固定 GOP 并与生产命令同一套映射; tune 只对有确定语义的两族编码器给"""
-    k = str(int(round(fps)))
-    args = ["-g", k, "-keyint_min", k]
-    if encoder == "libx264":
-        args += ["-sc_threshold", "0", "-tune", "animation", "-profile:v", "high"]
-    elif encoder.endswith("_nvenc"):
-        args += ["-tune", "hq", "-profile:v", "high"]
-    return args
+    return _video_conf.color_args()
 
 
 # setparams 只写帧头标签不碰像素; 用 colorspace 滤镜会真做一次色彩转换,
@@ -258,7 +247,7 @@ def main(argv=None):
     if rows:
         print("-" * 78)
         print("怎么读这张表")
-        print("  1 先看 PSNR: 低于 45dB 说明这一档码率给少了, 不要拿它当基准")
+        print("  1 先看 PSNR: 低于 %.1fdB 说明这一档码率给少了, 不要拿它当基准" % _video_conf.PSNR_MIN_DB)
         print("  2 再看 编码开销: 编码开销约等于 耗时 减去 解码加颗粒滤镜的 %.1f 秒" % t_filter)
         print("     输入侧占比过半时, 换编码器带来的差别会被它掩盖, 先解决输入侧")
         print("  3 颗粒那一行与非颗粒行的差值就是滤镜的代价; 它可能比换编码器更值得动")

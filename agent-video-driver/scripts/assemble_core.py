@@ -41,7 +41,8 @@
 退出码 (与 assemble.ps1 一次编完路线共用同一套语义, 定义在 video_conf.py):
         0 成功; 2 用法错误; 3 等待用户二次确认; 4 探测判定应拦截; 5 真峰不合格;
         6 帧完整性不合格 (残帧或帧数不足); 7 状态文件与本次配置不一致;
-        8 编码或混音失败; 9 成片流信息不合格 (色彩标签或音画等长); 130 被中断 (断点已保留)
+        8 编码或混音失败; 9 成片流信息不合格 (色彩标签或音画等长);
+        10 集成响度不在验收区间; 11 PSNR 低于下限; 130 被中断 (断点已保留)
 """
 import argparse
 import json
@@ -393,6 +394,10 @@ def encode_batch(cfg, lim, batch, seg_path, state, state_path):
 
     -start_number 让 image2 解复用器直接从该批第一帧开始读, -frames:v 限制输出帧数;
     两者配合才不会像 select 那样把整段帧全解码一遍
+
+    单批编码受 ENCODE_TIMEOUT 上限保护: 超时先杀子进程再收尸, 不让 ffmpeg 挂死把整条
+    流程停住; 收到 KeyboardInterrupt 时同样先终止并 wait 掉子进程, 再把中断抛给上层,
+    避免留下孤儿 ffmpeg 与半写状态文件
     """
     start = batch["start"]
     count = batch["end"] - batch["start"]
@@ -411,29 +416,48 @@ def encode_batch(cfg, lim, batch, seg_path, state, state_path):
     tail = []
     encoded = 0
     last_write = time.time()
-    for line in p.stdout:
-        line = line.rstrip("\n")
-        key, _, val = line.partition("=")
-        if key == "frame":
+    deadline = time.time() + ENCODE_TIMEOUT
+    try:
+        while True:
+            if time.time() > deadline:
+                p.kill()
+                p.wait()
+                return 124, "编码超过 %d 秒仍未结束, 已掐掉. ffmpeg 挂死的常见原因: " \
+                       "输入帧序列里有读不动的文件 (坏 PNG / 网络盘), 或输出目录不可写" % ENCODE_TIMEOUT, encoded
+            line = p.stdout.readline()
+            if line == "":
+                break
+            line = line.rstrip("\n")
+            key, _, val = line.partition("=")
+            if key == "frame":
+                try:
+                    done = int(val)
+                except ValueError:
+                    continue
+                encoded = done
+                batch["frames_done"] = done
+                state["current_frame"] = start + min(done, count)
+                state["done_frames"] = start + min(done, count)
+                if time.time() - last_write > 1.5:
+                    write_state(state_path, state)
+                    last_write = time.time()
+            elif key in ("out_time_ms", "speed", "progress"):
+                if key == "speed":
+                    state["speed"] = val
+            elif line.strip():
+                tail.append(line)
+                if len(tail) > 20:
+                    tail.pop(0)
+        code = p.wait()
+    except KeyboardInterrupt:
+        if p.poll() is None:
+            p.terminate()
             try:
-                done = int(val)
-            except ValueError:
-                continue
-            encoded = done
-            batch["frames_done"] = done
-            state["current_frame"] = start + min(done, count)
-            state["done_frames"] = start + min(done, count)
-            if time.time() - last_write > 1.5:
-                write_state(state_path, state)
-                last_write = time.time()
-        elif key in ("out_time_ms", "speed", "progress"):
-            if key == "speed":
-                state["speed"] = val
-        elif line.strip():
-            tail.append(line)
-            if len(tail) > 20:
-                tail.pop(0)
-    code = p.wait()
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+        raise
     batch["frames_done"] = count if code == 0 else batch.get("frames_done", 0)
     return code, "\n".join(tail), encoded
 
@@ -454,7 +478,7 @@ def concat(cfg, lim, state, state_path):
            "-filter_threads", str(lim["threads"]),
            "-f", "concat", "-safe", "0", "-i", list_path,
            "-c", "copy", cfg["video_only"]]
-    return run(cmd)
+    return run(cmd, timeout=CONCAT_TIMEOUT)
 
 
 def measure_lufs(path):
@@ -887,8 +911,17 @@ def main(argv=None):
                   % (tp, cfg["true_peak_ceiling"]))
         lufs = measure_lufs(cfg["out"])
         state["lufs_measured"] = lufs
-        if lufs is not None:
-            print("集成响度: %s LUFS (目标 %s)" % (lufs, cfg["lufs"]))
+        lufs_failed = False
+        if lufs is None:
+            print("警告: 没量到集成响度, 响度未核对")
+        else:
+            print("集成响度: %.2f LUFS (验收区间 %.1f 到 %.1f, 目标 %s)"
+                  % (lufs, video_conf.LUFS_MIN, video_conf.LUFS_MAX, cfg["lufs"]))
+            if not video_conf.lufs_in_range(lufs):
+                print("响度不合格: 实测 %.2f LUFS, 判据是 %.1f 到 %.1f LUFS"
+                      % (lufs, video_conf.LUFS_MIN, video_conf.LUFS_MAX))
+                print("  处置: 调整配乐电平, 或改用 --exact-loudness 的精确响度路径闭环补偿")
+                lufs_failed = True
 
         # 成片流信息硬闸: 色彩标签与音画等长都在成片这一层才能核
         tags = probe_stream_tags(cfg["out"])
@@ -921,15 +954,20 @@ def main(argv=None):
             print("音画等长: 视频流 %.3fs, 音频流 %.3fs" % (vdur, adur))
 
         if not cfg["skip_quality_check"]:
-            print("[质检] 编码前后 PSNR (高于 45dB 为视觉无损)")
+            print("[质检] 编码前后 PSNR (下限 %.1f dB, 达到为视觉无损)" % video_conf.PSNR_MIN_DB)
             v = psnr_against_frames(cfg)
             state["psnr"] = v
+            psnr_failed = False
             if v is None:
                 print("警告: 没量到 PSNR, 质检未完成")
             else:
                 print("  average %.2f dB" % v)
                 print("  提醒: 源帧改过而没重编对应批次时, 这里的均值会假性掉下来; "
                       "该批必须用 --redo 重编")
+                if not video_conf.psnr_ok(v):
+                    print("PSNR 不合格: 实测 %.2f dB, 判据是不低于 %.1f dB (码率给少了)"
+                          % (v, video_conf.PSNR_MIN_DB))
+                    psnr_failed = True
         write_state(state_path, state)
         print("质检实测值 (真峰, 响度, PSNR) 已写进状态文件: %s" % state_path)
         print("提醒: 视频流已删, 之后想复测 PSNR 用 "
@@ -948,6 +986,12 @@ def main(argv=None):
         if peak_failed:
             print("完成但有不合格项: %s" % cfg["out"])
             return video_conf.EXIT_TRUE_PEAK
+        if lufs_failed:
+            print("成片响度不在验收区间: %s" % cfg["out"])
+            return video_conf.EXIT_LOUDNESS
+        if psnr_failed:
+            print("成片 PSNR 低于下限: %s" % cfg["out"])
+            return video_conf.EXIT_PSNR
         if tag_failed or av_failed:
             why = []
             if tag_failed:

@@ -9,12 +9,20 @@
 职责边界: 它只做"交付物里是否残留敏感词"的反查, 不做去敏改写; 词表自动推导,
 存在交付目录之外, 本脚本与其报告里都不回显任何命中原文, 只写形态, 长度与位置.
 
+覆盖范围:
+  文本类   md/txt/html/xml/json/py/csv/srt/vtt/ass/mmd/yaml/yml/js/ps1/bat/env/sh/cmd
+  zip 容器 docx/pptx/xlsx/odt/epub/zip: 扫内部 XML/rels/txt 部件
+  PDF      解 FlateDecode 流后扫文本
+  PNG      扫 tEXt/zTXt/iTXt 文本块
+  视频     mp4/mov/webm: 扫 moov/udta 里的 ASCII 元数据串
+其余类型进「未覆盖清单」, 打印并落报告, 不静默跳过; 未覆盖项需人工确认.
+
 词表推导来源 (--meta 给定文件时):
   zip 类 (docx, pptx, xlsx, odt): docProps/core.xml 与 app.xml 的创建者, 修改者, 公司字段
   纯文本类: 全文按行扫描, 提取邮箱与拉丁姓名样式的字符串
 词表也可以手工给: --words 指向一个 JSON 数组文件, 跳过推导.
 
-退出码: 0 无命中; 1 用法错误; 2 有命中 (CI 与门禁用).
+退出码: 0 无命中; 1 有命中; 2 用法错误或输入缺失.
 多编码探测: 文本文件按 utf-8, utf-16, gbk 依次尝试, 谁先成功用谁.
 """
 import argparse
@@ -23,10 +31,16 @@ import os
 import re
 import sys
 import zipfile
+import zlib
 
 TEXT_ENCODINGS = ("utf-8", "utf-16", "gbk")
 TEXT_EXTS = (".md", ".txt", ".html", ".htm", ".xml", ".json", ".py", ".csv",
-             ".srt", ".vtt", ".ass", ".mmd", ".yaml", ".yml")
+             ".srt", ".vtt", ".ass", ".mmd", ".yaml", ".yml", ".js", ".ps1",
+             ".bat", ".cmd", ".env", ".sh")
+ZIP_EXTS = (".docx", ".pptx", ".xlsx", ".odt", ".epub", ".zip")
+PDF_EXTS = (".pdf",)
+IMAGE_EXTS = (".png",)
+VIDEO_EXTS = (".mp4", ".mov", ".webm")
 SKIP_DIRS = ("__pycache__", ".git")
 MAX_HINT = 64
 
@@ -35,18 +49,16 @@ def is_text_path(path):
     return os.path.splitext(path)[1].lower() in TEXT_EXTS
 
 
-def read_text_guess(path):
-    """按多编码依次尝试读文本, 全失败返回 None"""
-    raw = open(path, "rb").read()
+def decode_guess(raw):
+    """按多编码依次尝试解码, 全失败退回 utf-8 替换"""
     if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
-        enc = "utf-16"
-        return raw.decode(enc, errors="replace")
+        return raw.decode("utf-16", errors="replace")
     for enc in TEXT_ENCODINGS:
         try:
             return raw.decode(enc)
         except (UnicodeDecodeError, LookupError):
             continue
-    return None
+    return raw.decode("utf-8", errors="replace")
 
 
 # ----------------------------------------------------------------- 词表推导
@@ -78,9 +90,7 @@ META_KEYS = ("author", "creator", "by", "copyright", "contact")
 def words_from_text(path):
     """纯文本素材: 邮箱, 拉丁姓名, 以及显式 meta 行的值"""
     words = set()
-    text = read_text_guess(path)
-    if text is None:
-        return words
+    text = decode_guess(open(path, "rb").read())
     for m in EMAIL_RE.finditer(text):
         words.add(m.group(0))
     for m in LATIN_NAME_RE.finditer(text):
@@ -100,7 +110,7 @@ def derive_words(meta):
     """从原始产物推导词表; 返回 (词表, 推导来源说明)"""
     words = set()
     srcs = []
-    if os.path.splitext(meta)[1].lower() in (".docx", ".pptx", ".xlsx", ".odt", ".epub"):
+    if os.path.splitext(meta)[1].lower() in ZIP_EXTS:
         words |= words_from_zip_meta(meta)
         srcs.append("zip 元数据")
     if is_text_path(meta):
@@ -142,11 +152,8 @@ def shape_hint(word):
     return "+".join(kinds)
 
 
-def scan_file(path, words):
+def hits_in_text(text, words):
     """返回 [(词序号, 行号, 列), ...]; 词表条目按长度降序, 先长后短避免遮蔽"""
-    text = read_text_guess(path) if is_text_path(path) else None
-    if text is None:
-        return []
     hits = []
     low = text.lower()
     for wi, w in enumerate(words):
@@ -163,25 +170,110 @@ def scan_file(path, words):
     return hits
 
 
-def scan_dir(root, words):
-    """反查目录下全部文本文件; 返回 {文件: hits}, 忽略二进制与跳过目录"""
-    out = {}
+def _pdf_text(raw):
+    """解 PDF 的 FlateDecode 流, 与未压缩文本拼在一起供扫描"""
+    chunks = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
+        data = m.group(1)
+        try:
+            data = zlib.decompress(data)
+        except zlib.error:
+            pass
+        chunks.append(data)
+    chunks.append(raw)
+    return b"\n".join(chunks)
+
+
+def _png_text(raw):
+    """取 PNG 文本块 (tEXt/zTXt/iTXt) 里的内容"""
+    chunks = []
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        return b""
+    pos = 8
+    while pos + 12 <= len(raw):
+        ln = int.from_bytes(raw[pos:pos + 4], "big")
+        ctype = raw[pos + 4:pos + 8]
+        data = raw[pos + 8:pos + 8 + ln]
+        if ctype == b"tEXt":
+            chunks.append(data.split(b"\0", 1)[-1])
+        elif ctype == b"zTXt":
+            _kw, _, rest = data.partition(b"\0")
+            if rest:
+                try:
+                    chunks.append(zlib.decompress(rest[1:]))
+                except zlib.error:
+                    pass
+        elif ctype == b"iTXt":
+            parts = data.split(b"\0")
+            if len(parts) >= 5:
+                chunks.append(parts[-1])
+        pos += 12 + ln
+    return b"\n".join(chunks)
+
+
+def _video_text(raw):
+    """视频元数据: 抽 ASCII 可打印串; 画面与音轨里的文字本就不在元数据反查范围"""
+    return b"\n".join(re.findall(rb"[\x20-\x7e]{4,}", raw))
+
+
+def scan_file(path, words):
+    """
+    扫单个交付文件, 返回 (hits, category, uncovered_reason)
+
+    category 取 text/zip/pdf/png/video/unknown; unknown 时 hits 为空且
+    uncovered_reason 说明为什么没扫, 调用方必须把它列进未覆盖清单.
+    """
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        raw = open(path, "rb").read()
+    except OSError as e:
+        return [], "unknown", "读不了: %s" % e
+
+    if ext in TEXT_EXTS:
+        return hits_in_text(decode_guess(raw), words), "text", ""
+    if ext in ZIP_EXTS:
+        hits = []
+        try:
+            with zipfile.ZipFile(path) as z:
+                for name in z.namelist():
+                    if not (name.endswith(".xml") or name.endswith(".rels")
+                            or name.endswith(".txt")):
+                        continue
+                    try:
+                        part = z.read(name)
+                    except OSError:
+                        continue
+                    hits += [(wi, ln, col) for wi, ln, col in
+                             hits_in_text(decode_guess(part), words)]
+        except (zipfile.BadZipFile, OSError) as e:
+            return [], "unknown", "zip 容器损坏: %s" % e
+        return hits, "zip", ""
+    if ext in PDF_EXTS:
+        return hits_in_text(decode_guess(_pdf_text(raw)), words), "pdf", ""
+    if ext in IMAGE_EXTS:
+        return hits_in_text(decode_guess(_png_text(raw)), words), "png", ""
+    if ext in VIDEO_EXTS:
+        return hits_in_text(decode_guess(_video_text(raw)), words), "video", ""
+    return [], "unknown", "扩展名 %s 未实现反查, 需人工确认" % ext
+
+
+def collect_targets(root):
+    """文件或目录下的全部交付文件; 跳过 SKIP_DIRS, 返回路径列表"""
+    if os.path.isfile(root):
+        return [root]
+    out = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in sorted(filenames):
-            p = os.path.join(dirpath, name)
-            if not is_text_path(p):
-                continue
-            hits = scan_file(p, words)
-            if hits:
-                out[p] = hits
+            out.append(os.path.join(dirpath, name))
     return out
 
 
-def report(path, words, found):
+def report(path, words, found, uncovered):
     lines = ["# 去敏反查报告", "",
              "词表条目数: %d" % len(words),
-             "命中文件数: %d" % len(found), ""]
+             "命中文件数: %d" % len(found),
+             "未覆盖文件数: %d" % len(uncovered), ""]
     for p, hits in sorted(found.items()):
         lines.append("## %s" % p)
         lines.append("| 词表条目 | 形态 | 长度 | 行 | 列 |")
@@ -189,6 +281,13 @@ def report(path, words, found):
         for wi, ln, col in hits:
             lines.append("| #%d | %s | %d | %d | %d |"
                          % (wi, shape_hint(words[wi]), len(words[wi]), ln, col))
+        lines.append("")
+    if uncovered:
+        lines.append("## 未覆盖清单")
+        lines.append("| 文件 | 原因 |")
+        lines.append("|:---:|:---:|")
+        for p, reason in uncovered:
+            lines.append("| %s | %s |" % (p, reason))
         lines.append("")
     lines.append("命中以形态与位置记录, 不回显原文; 处置流程见 references/desensitization.md")
     parent = os.path.dirname(os.path.abspath(path))
@@ -208,22 +307,26 @@ def main(argv=None):
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
     if a.words:
-        words = load_words(a.words)
+        try:
+            words = load_words(a.words)
+        except (OSError, ValueError) as e:
+            print("词表读不了: %s" % e)
+            return 2
         src = "手工词表 %s" % a.words
     elif a.meta:
         if not os.path.exists(a.meta):
             print("找不到原始产物: %s" % a.meta)
-            return 1
+            return 2
         words, src = derive_words(a.meta)
     else:
         print("--meta 与 --words 至少给一个")
-        return 1
+        return 2
     if not words:
         print("词表为空: 从 %s 推导不出禁用词 (%s), 检查素材是否真的带归属信息" % (a.meta, src))
-        return 1
+        return 2
     if not os.path.exists(a.scan):
         print("找不到反查目标: %s" % a.scan)
-        return 1
+        return 2
 
     if a.save_words:
         save_words(words, a.save_words)
@@ -231,33 +334,41 @@ def main(argv=None):
     else:
         print("词表: %d 条 (来源 %s)" % (len(words), src))
 
-    targets = ([a.scan] if os.path.isfile(a.scan)
-               else [os.path.join(dp, n) for dp, _, ns in os.walk(a.scan)
-                     for n in sorted(ns)
-                     if is_text_path(os.path.join(dp, n))
-                     and not (set(os.path.relpath(os.path.join(dp, n), a.scan).split(os.sep))
-                              & set(SKIP_DIRS))])
+    targets = collect_targets(a.scan)
     found = {}
-    n_files = 0
+    uncovered = []
+    n_scanned = 0
     for p in targets:
-        n_files += 1
-        hits = scan_file(p, words)
+        hits, category, reason = scan_file(p, words)
+        if category == "unknown":
+            uncovered.append((p, reason))
+            continue
+        n_scanned += 1
         if hits:
             found[p] = hits
 
-    print("反查完成: %d 个文本文件, 命中 %d 个文件, 共 %d 处"
-          % (n_files, len(found), sum(len(h) for h in found.values())))
+    print("反查完成: 已扫描 %d 个文件, 未覆盖 %d 个, 命中 %d 个文件, 共 %d 处"
+          % (n_scanned, len(uncovered), len(found),
+             sum(len(h) for h in found.values())))
+    if uncovered:
+        print("未覆盖清单 (需人工确认, 不能按通过放行):")
+        for p, reason in uncovered[:20]:
+            print("  %s  %s" % (p, reason))
+        if len(uncovered) > 20:
+            print("  ... 另有 %d 个" % (len(uncovered) - 20))
+
     if a.report:
-        report(a.report, words, found)
+        report(a.report, words, found, uncovered)
         print("wrote %s" % a.report)
+
     if found:
         for p, hits in sorted(found.items()):
             for wi, ln, col in hits[:MAX_HINT]:
                 print("  命中: %s:%d:%d  词表#%d  形态=%s  长度=%d"
                       % (p, ln, col, wi, shape_hint(words[wi]), len(words[wi])))
         print("处置流程见 references/desensitization.md: 改掉后重跑, 连续两遍零命中才算通过")
-        return 2
-    print("反查通过: 无命中")
+        return 1
+    print("反查通过: 已扫描文件无命中; 未覆盖项见清单")
     return 0
 
 

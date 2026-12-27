@@ -13,6 +13,12 @@ import sys
 OK = "[ok]  "
 NO = "[miss]"
 
+# 必需项: 任一缺失就返回退出码 1, 开工前必须补齐. 可选项 (浏览器, 硬件编码, 磁盘余量)
+# 只提示不拦工, 见 main() 里的分类.
+REQUIRED_EXES = ("ffmpeg", "ffprobe")
+REQUIRED_ENCODERS = ("libx264", "aac")
+REQUIRED_FILTERS = ("loudnorm", "ebur128")
+
 
 def run(cmd, args):
     try:
@@ -109,23 +115,32 @@ def main():
     print("Agent-Video-Driver 环境探测")
     print("=" * 62)
 
-    for exe in ("ffmpeg", "ffprobe"):
+    required_missing = []
+
+    for exe in REQUIRED_EXES:
         path = shutil.which(exe)
         if not path:
             print("%s %s 未在 PATH 中, 编码与质检无法进行" % (NO, exe))
+            required_missing.append(exe)
             continue
         ok, out = run(exe, ["-hide_banner", "-version"])
         ver = out.splitlines()[0] if out else ""
         print("%s %s  %s" % (OK, exe, ver[:70]))
 
-    ok, out = run("ffmpeg", ["-hide_banner", "-encoders"])
+    enc_ok, enc_out = run("ffmpeg", ["-hide_banner", "-encoders"])
     for enc in ("libx264", "aac", "pcm_s16le"):
-        print("%s 编码器 %-12s %s" % (OK if enc in out else NO, enc,
-                                      "" if enc in out else "缺失, 需换编码方案"))
-    ok, flt = run("ffmpeg", ["-hide_banner", "-filters"])
+        hit = enc in enc_out
+        if not hit and enc in REQUIRED_ENCODERS:
+            required_missing.append("编码器 %s" % enc)
+        print("%s 编码器 %-12s %s" % (OK if hit else NO, enc,
+                                      "" if hit else "缺失, 需换编码方案"))
+    flt_ok, flt = run("ffmpeg", ["-hide_banner", "-filters"])
     for f in ("loudnorm", "noise", "tblend", "signalstats", "ebur128"):
-        print("%s 滤镜   %-12s %s" % (OK if f in flt else NO, f,
-                                      "" if f in flt else "缺失, 验收或颗粒处理受影响"))
+        hit = f in flt
+        if not hit and f in REQUIRED_FILTERS:
+            required_missing.append("滤镜 %s" % f)
+        print("%s 滤镜   %-12s %s" % (OK if hit else NO, f,
+                                      "" if hit else "缺失, 验收或颗粒处理受影响"))
 
     print("-" * 62)
     print("硬件编码探测")
@@ -162,6 +177,7 @@ def main():
             print("%s %-8s %s" % (OK, mod, getattr(m, "__version__", "?")))
         except Exception as e:
             print("%s %-8s %s" % (NO, mod, e))
+            required_missing.append("Python 模块 %s" % mod)
 
     print("-" * 62)
     print("渲染能力")
@@ -190,9 +206,11 @@ def main():
         for key, _desc, _pats, required in _fonts.WANTED:
             print("%s %-16s %s" % (OK if found.get(key) else NO, key, found.get(key) or "未找到"))
         if missing:
+            required_missing.extend("必需字体 %s" % k for k in missing)
             print("    影响: 缺必需字体的键会在渲染时静默变豆腐块; 用 fonts.py 的探测结果填 FONT_PATH")
     except Exception as e:
         print("%s 字体探测 %s" % (NO, str(e)[:70]))
+        required_missing.append("字体探测")
 
     print("-" * 62)
     try:
@@ -256,6 +274,15 @@ def main():
             for h in hints:
                 print("  %s" % h)
 
+    print("-" * 62)
+    if required_missing:
+        print("结论: 必需项缺失 %d 项: %s"
+              % (len(required_missing), "; ".join(required_missing)))
+        print("      补齐上述必需项后再开工; 浏览器与硬件编码属可选项, 不拦工")
+        return 1
+    print("结论: 必需项全部可用; 浏览器与硬件编码探测结果见上, 缺省走 Pillow + CPU 路线")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
