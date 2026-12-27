@@ -1,6 +1,6 @@
 # analysis 说明
 
-> 本目录保存 whatif 音频分析工程由脚本生成的派生数据与分析过程中的中间结果, 随仓库入库。全部派生数据均可由 `bash scripts/run_pipeline.sh` 从规范 BGM `agent-video-driver/templates/whatif/bgm/electrosouls.mp3` 重新生成。脚本直接写入本目录; 解码 PCM 缓存写入 `temp/`, 不进入版本库。
+> 本目录保存 whatif 音频分析工程由脚本生成的派生数据与分析过程中的中间结果; CSV, JSON 与 Markdown 派生表随仓库入库, `*.npz` 与 `*.npy` 为可重建二进制, 被 `.gitignore` 忽略。全部派生数据均可由 `bash scripts/run_pipeline.sh` 从规范 BGM `agent-video-driver/templates/whatif/bgm/electrosouls.mp3` 重新生成。脚本直接写入本目录; 解码 PCM 缓存写入 `temp/`, 不进入版本库。
 
 ## 一、数据文件清单
 
@@ -9,12 +9,12 @@
 | `beat_eighths.csv` | `beat_features.py` | 867 行, 12 列 | 逐八分格特征主表, [音频节奏分析](../docs/audio-rhythm-analysis.md) 与 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的直接数据源 |
 | `rms10ms.npz` | `beat_features.py` | 24,000 帧 | 10 ms 时域 RMS 包络与侧向包络, 电平与静默判定依据 |
 | `sections.json` | `build_report_data.py` | 26 条 | 子段 S01-S26 统计, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的 3.2 节 |
-| `grid_summary.json` | `build_report_data.py` | 1 条 | 网格原点, 八分周期, 拟合集中度 `score`, 残差中位 `median_residual_ms`, 起音峰数 `kept_peaks`, 取自 `grid.npz` |
+| `grid_summary.json` | `build_report_data.py` | 1 条 | 网格原点, 八分周期, 拟合集中度 `score`, 残差中位 `median_residual_ms`, 起音峰数 `kept_peaks`, 取自 `grid.npz`; 流水线生成的 JSON, 随仓库入库, 重跑 `run_pipeline.sh` 可刷新 |
 | `loudness.json` | 由 ffmpeg ebur128 实测 | 1 条 | 集成响度, LRA, 真峰与测量来源; 复现命令见文件 `note` 字段 |
 | `bar_table.md` | `build_report_data.py` | 108 行 | 逐小节标注表, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 第五节 |
 | `section_table.md` | 报告整理中间稿 | 26 行 | 子段落总表, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的 3.2 节表格 |
-| `state_segments.json` | `events.py` | 365 段 | 状态段序列 `[起点 s, 终点 s, 状态名]`, 如 LOUD, QUIET, SILENCE |
-| `grid.npz` | `grid_fit.py` | 网格参数 | 节拍网格参数与 867 个八分格序号与时间; 可重建二进制, git 忽略 |
+| `state_segments.json` | `events.py` | 365 段 | 状态段序列 `[起点 s, 终点 s, 状态名]`, 状态名为 LOUD, LOW, MID, SIL |
+| `grid.npz` | `grid_fit.py` | 网格参数 | 节拍网格参数与 867 个八分格序号与时间, 另含集中度, 残差中位与起音峰数; 可重建二进制, git 忽略 |
 | `env.npz` | `tempo_fit.py` | 4 路包络 | 全频, 低频, 高频, 总包络与拟合速度, 周期, 相位; 可重建二进制, git 忽略 |
 | `features.npz` | `explore_audio.py` | 18 个数组 | 频带通量, 能量, 频谱质心, RMS 与帧率; 可重建二进制, git 忽略 |
 | `onsets_hi.npz` | `rhythm_inspect.py` | 82,673 帧 | 底鼓, 军鼓, 踩镲三路高频瞬态包络; 可重建二进制, git 忽略 |
@@ -50,7 +50,7 @@
 
 | 文件 | 键与形状 | 说明 |
 |:---:|:---:|:---:|
-| `grid.npz` | `t0`, `T8`, `k0` 标量, `ks` (867,), `ts` (867,), `score`, `median_residual_ms`, `kept_peaks` 标量 | 网格原点与八分周期由拟合结果落盘, 不写死; 集中度, 残差中位与起音峰数一并保存 |
+| `grid.npz` | 标量 `t0`, `T8`, `k0`, `score`, `median_residual_ms`, `kept_peaks`; 数组 `ks` (867,), `ts` (867,) | 网格原点与八分周期由拟合结果落盘, 不写死; 集中度, 残差中位与起音峰数随拟合一并保存 |
 | `rms10ms.npz` | `t` (24000,), `db` (24000,), `side` (24000,) | 10 ms 步长, `db` 为 dBFS, `side` 为侧向包络 |
 | `env.npz` | `env`, `env_bass`, `env_high`, `env_all` 各 (20665,), `bpm`, `period`, `ph_abs` 标量 | 特征帧率约 86.13 fps, 供速度拟合与相位核对 |
 | `features.npz` | 18 个键, 序列长度 (20665,) | 频带通量 `flux_*`, 频带能量 `be_*`, `energy_db`, `centroid`, `rms`, `t`, `fps` |
@@ -60,7 +60,7 @@
 
 ## 三、复现与校验
 
-- 全部文件可由 `bash scripts/run_pipeline.sh` 重建; 在原始音频不变的前提下, 重建结果与当前文件逐字节一致。
+- 全部文件可由 `bash scripts/run_pipeline.sh` 重建; 在原始音频不变的前提下, 重跑结果与当前 CSV, JSON 与 Markdown 派生表一致; 二进制快照由 numpy 重写, 键结构以最新一次落盘为准。
 - `analysis/bar_table.md` 与 `analysis/sections.json` 为 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的数据底稿; 若更换音频, 需先重跑流水线, 再同步更新报告表格。
 - `temp/` 中仅保留由规范 MP3 解码的 `mono22k.f32` 与 `stereo44k.f32`, 可由 `scripts/prepare_audio.sh` 重建, 不随包分发。
 

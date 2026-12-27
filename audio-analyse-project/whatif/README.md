@@ -1,6 +1,6 @@
 # whatif 音频分析工程
 
-> 抖音「假如」类架空推演视频 BGM 资产分析与使用指南。以 `electrosouls.mp3` 为核心, 交付五份专项 Markdown 报告、可复现的分析脚本与协作守则文档。
+> 抖音「假如」类架空推演视频 BGM 资产分析与使用指南。以 `electrosouls.mp3` 为核心, 交付六份专项 Markdown 报告、可复现的分析脚本与协作守则文档。
 
 ## 音频来源与约定
 
@@ -30,11 +30,12 @@
 | [docs/douyin-topic-research.md](./docs/douyin-topic-research.md) | 「假如系列 BGM」「假如欧洲突然统一」「假如2026年的中国回到1949」三话题样本, 背景, 成因与影响 |
 | [docs/bgm-beat-sync-patterns.md](./docs/bgm-beat-sync-patterns.md) | 该类视频的 BGM 特征, 卡点层级, 视频节奏与版式规律 |
 | [docs/beat-annotations-and-segments.md](./docs/beat-annotations-and-segments.md) | 本曲 8 个宏观段, 26 个子段, 46 个关键事件, 108 小节逐小节标注 |
+| [docs/douyin-style-and-production.md](./docs/douyin-style-and-production.md) | 同类视频风格特征与制作方式证据化整理, 模板口径与真实样本对照及差距 |
 | [docs/usage-guide.md](./docs/usage-guide.md) | 分段选用, 内容配方, 卡点法则, 字幕与混音规范 |
 | [scripts/README.md](./scripts/README.md) | 脚本清单, 环境依赖与一键复现说明 |
 | `scripts/*.py`, `scripts/*.sh` | 12 个 Python 分析或校验脚本, 2 个 bash 预处理与流水线脚本 |
 | [analysis/README.md](./analysis/README.md) | 解析脚本生成的中间数据清单, 字段说明与调研底稿导读 |
-| `analysis/*.csv`, `analysis/*.json`, `analysis/*.md`, `analysis/*.png` | 逐八分格特征表, 子段统计, 逐小节表, 响度与网格汇总等入库派生数据 |
+| `analysis/*.csv`, `analysis/*.json`, `analysis/*.md` | 逐八分格特征表, 子段统计, 逐小节表, 响度与网格汇总等入库派生数据 |
 | `analysis/*.npz`, `analysis/*.npy` | 可重建的原始特征二进制, 由 `run_pipeline.sh` 从规范 BGM 重新生成, 已纳入 `.gitignore` 不入库 |
 | `analysis/research/` | 2026-12-21 话题调研底稿与检索记录 |
 | [AGENTS.md](./AGENTS.md) | 开发协作守则, 第二部已迁移至 `AGENTS.project.md` |
@@ -53,7 +54,7 @@
 | 解码后时长 | 240.039 s (4:00.04) |
 | MD5 | fdcdf83433fc1c01501ff9c83172b45e |
 | SHA256 | 5065f0034b71aeaffba1a2f92c72976ea1b084acac8a1eb7e2efdc37249a4f71 |
-| 实测速度 | 108.32 BPM, 4/4 拍, 四分 0.55391 s, 小节 2.21564 s, 网格原点 0.00043 s |
+| 实测速度 | 108.32 BPM, 4/4 拍, 四分 0.55391 s, 小节 2.21564 s, 网格原点 0.000361 s |
 | 响度 | -13.4 LUFS, LRA 6.4 LU, True peak -4.3 dBFS |
 | 版本判定 | 原曲 ELECTROSOULS (Hardx / NX!ZE) 的降速降调母带, 速比 0.853; 文件标签未写明具体版本名 |
 
@@ -74,7 +75,8 @@
 2. [抖音话题调研](./docs/douyin-topic-research.md): 三话题样本表, 标题与标签公式, 生态时间线, 成因, BGM 绑定原因, 风险与合规; 适合想选题与判断热点的读者。
 3. [BGM 与卡点习惯](./docs/bgm-beat-sync-patterns.md): 曲目事实, BGM 内容特征, 卡点层级, 视频节奏, 版式规范, 对使用本曲的启示; 适合想复刻本类视频节奏的读者。
 4. [卡点标注与分段](./docs/beat-annotations-and-segments.md): 读法约定, 拍点公式, 26 段总表, 46 个关键事件表, 108 小节逐小节表, 剪辑速查; 适合正在剪辑或打点的读者。
-5. [音频使用指南](./docs/usage-guide.md): 适用范围, 26 段选用建议, 170 s 等内容配方, 卡点法则, 字幕, 混音, 版权, 常见错误; 适合要把本曲用于成片的读者。
+5. [抖音风格与制作](./docs/douyin-style-and-production.md): 同类视频风格特征与制作方式证据化整理, 模板既定口径与真实样本对照及差距, 事实与推断边界; 适合要复刻本类视频形态的读者。
+6. [音频使用指南](./docs/usage-guide.md): 适用范围, 26 段选用建议, 170 s 等内容配方, 卡点法则, 字幕, 混音, 版权, 常见错误; 适合要把本曲用于成片的读者。
 
 推荐阅读顺序: 先读 [音频使用指南](./docs/usage-guide.md) 的工作结论与 [卡点标注与分段](./docs/beat-annotations-and-segments.md) 的第六节速查, 需要依据时回查 [音频鼓点与节奏解析](./docs/audio-rhythm-analysis.md) 与 [BGM 与卡点习惯](./docs/bgm-beat-sync-patterns.md), 选题判断看 [抖音话题调研](./docs/douyin-topic-research.md)。
 
@@ -90,10 +92,11 @@ whatif/
 │   ├── README.md              # 数据清单, 字段说明与复现口径
 │   ├── bar_table.md
 │   ├── beat_eighths.csv
+│   ├── section_table.md
 │   ├── sections.json
-│   ├── grid_summary.json
 │   ├── loudness.json
 │   ├── state_segments.json
+│   ├── grid_summary.json      # 流水线生成的网格汇总 JSON, 随仓库入库
 │   ├── *.npz / *.npy           # 可重建特征二进制, git 忽略, 不入库
 │   └── research/              # 话题调研底稿
 ├── docs/
@@ -101,6 +104,7 @@ whatif/
 │   ├── douyin-topic-research.md
 │   ├── bgm-beat-sync-patterns.md
 │   ├── beat-annotations-and-segments.md
+│   ├── douyin-style-and-production.md
 │   └── usage-guide.md
 ├── scripts/
 │   ├── README.md              # 脚本清单, 依赖与复现说明
@@ -145,6 +149,6 @@ whatif/
 
 - 环境依赖: bash, ffmpeg 与 ffprobe, Python 3, numpy, scipy。Windows 下经 Git Bash 或 WSL 执行 `.sh` 脚本; 原生 PowerShell 不能直接运行 bash 流水线。
 - 一键复现: 在 `whatif/` 根目录执行 `bash scripts/run_pipeline.sh`, 流程为解码规范 MP3 到 `temp/`, 计算音频特征与节拍网格并直接写入 `analysis/`, 生成 26 个子段统计与 108 行逐小节表, 最后执行文档校验; 逐小节表位于 `analysis/bar_table.md`, 逐段统计位于 `analysis/sections.json`。
-- 单独校验文档: 执行 `python3 scripts/lint_docs.py`, 检查范围包括五份报告, `AGENTS.project.md`, `README.md`, `scripts/README.md`。
+- 单独校验文档: 执行 `python3 scripts/lint_docs.py`, 检查范围包括六份报告, `AGENTS.project.md`, `README.md`, `scripts/README.md`。
 - 所有脚本按自身路径定位项目根目录, 只使用相对路径 [`../scripts/`](../scripts/README.md), `../.../templates/whatif/bgm/`, `temp/` 与 `analysis/`, 无硬编码绝对路径; 解码 PCM 缓存写入 `temp/`, 解析脚本生成的入库派生数据写入 `analysis/`。
 - 脚本作用与输入输出详见 [`scripts/README.md`](./scripts/README.md); 共享通用脚本用法见 [`../scripts/README.md`](../scripts/README.md)。

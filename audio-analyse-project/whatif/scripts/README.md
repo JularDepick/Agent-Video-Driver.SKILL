@@ -46,7 +46,7 @@ python3 scripts/lint_docs.py
 
 ## 四、读数口径
 
-- 时间以解码后音频零点为基准, 单位为秒; 网格原点 0.00043 s, 小节长 2.21564 s。
+- 时间以解码后音频零点为基准, 单位为秒; 网格原点 0.000361 s, 小节长 2.21564 s。
 - 低频指 20-200 Hz, 高频指 2500 Hz 以上, 占比分母为 20 Hz-11 kHz 总能量。
 - 电平为 10 ms 帧时域 RMS 换算的 dBFS 均值; 静默段可达 -180 dBFS 的数字下限。
 - 节拍参数为 108.32 BPM, 4/4 拍; 若替换模板 BGM 或通过 `BGM_SRC` 更换音频, 上述数值与 [音频节奏分析](../docs/audio-rhythm-analysis.md), [卡点标注与分段](../docs/beat-annotations-and-segments.md) 需要重新生成与核对。
