@@ -16,7 +16,7 @@ Agent-Video-Driver.SKILL 是一个 Agent 技能仓库，核心产物是 `agent-v
   - 第三轮 (融合同类仓库 `scripted-video-production` 的实践经验, 用户指定全量落地) 补齐六大类判据缺口: 内容与结构 (信息密度守恒、三幕占比与保留率台阶、宣称纪律)、版式与视觉 (三级字阶与最小字号、行宽行高、视觉权重、留白占比、发光三层、版面骨架与容器内对称)、运动 (十二条动画原则、大位移按距离缩放、lead/follower、禁周期晃动)、验收探测器 (负向对照纪律、与纯背景差分、文字墨迹覆盖率、空白与平板帧、越界与容器溢出、确定性哈希、色带)、过程纪律 (删除纪律、反馈五步分类法、样板先行与按批次验收、持续负载实测、优化 A/B 逐像素)、交付形态 (五种形态分流与附加交付物); 另修掉一个实质缺陷: 三条编码命令此前都没有显式写 bt709 色彩标签
   - 第四轮 (两轮全面性审计: 一轮查各维度选择面是否被收窄, 一轮查工作流对内容的披露是否完整) 修掉 12 处会让技能静默失效的缺陷并补三项能力: 两条编码路线的退出码语义统一 (此前帧完整性与编码失败各用了不同且互换的码), 成片色彩标签改为在滤镜链里给帧打标签 (此前只有色彩空间真正写入容器, 三标签闸恒定判不合格), 自建画字封装会让版面体检整体空转并返回全绿 (改为进未解析项), 字形体检参数拼错会静默假绿 (改为报用法错误), 画质与亮度检查判出不合格却无条件正常退出 (改为返回退出码 1), 逐屏终检表补上 p99 列并按两个分位数达标其一判偏暗; 新增引擎贴外部图片 (产品照, Logo, 界面截图), 三个此前只有文档没有实现的画面原语, 能力边界页 `references/limits.md` 与立项单第 17 项能力缺口声明; 版本号迭代到 `v0.3.0`
 - 产物运行时的工作流程写在技能内 `agent-video-driver/references/workflow.md`，本文件不重复
-- 当前结构: 技能本体已从 `skills/` 迁到仓库根 `agent-video-driver/`, 并拆成「通用层 + 预设层」两层; 预设层有 `templates/vke/` (Vibe 知识大赏, 类 PPT 知识讲解) 与 `templates/whatif/` (假如xxxx, 架空地图推演), 新增预设规范在 `docs/how2new.template.md`; 另有 `audio-analyse-project/` 音频分析工程合集, 收录 `vke` 与 `whatif` 两个音频分析工程, 通用工具在 `audio-analyse-project/scripts/`, 新增规范在 `audio-analyse-project/docs/how2new.audio-analyse-project.md`; 版本号仍为 `v0.3.0`, 未迭代
+- 当前结构: 技能本体已从 `skills/` 迁到仓库根 `agent-video-driver/`, 并拆成「通用层 + 预设层」两层; 预设层有 `templates/vke/` (Vibe 知识大赏, 类 PPT 知识讲解) 与 `templates/whatif/` (假如xxxx, 架空地图推演), 新增预设规范在 `docs/how2new.template.md`; 另有 `audio-analyse-project/` 音频分析工程合集, 收录 `vke` 与 `whatif` 两个音频分析工程, 通用工具在 `audio-analyse-project/scripts/`, 新增规范在 `audio-analyse-project/docs/how2new.audio-analyse-project.md`; 文件名称规范化映射见 `docs/filename-mapping.md`; 版本号仍为 `v0.3.0`, 未迭代
 
 ## 技术栈
 
@@ -43,7 +43,7 @@ Agent-Video-Driver.SKILL 是一个 Agent 技能仓库，核心产物是 `agent-v
 - 技能本体 `agent-video-driver/` 是唯一核心产物，按 SKILL bundle 约定由 `SKILL.md` + `references/` + `scripts/` + `templates/` 四部分组成
 - `SKILL.md` 是指南与索引层，`references/` 是按需读取的方法论层，`scripts/` 与 `templates/` 是被复制进用户工作目录的能力层
 - `references/` 有两个入口文档: `routes.md` 回答该不该用本技能 (含预设分流), `presets.md` 定义预设层契约; 阶段汇报范例已随预设迁到 `templates/vke/example-explainer.md`; `limits.md` 是能力边界页 (逐项列能做 / 勉强 / 做不了), 立项单第 17 项拿它当对照表; 其余文档按 `SKILL.md` 第十节的推荐顺序读
-- `scripts/` 按职责分六组: 共享常量 (`videoconf` `fontpaths`), 引擎 (`canvas` `imgnp` `three` `printkit` `dsp` `orchestra` `music` `sfx`), 工程与排程 (`new_project` `timing` `audio_env` `render_parallel` `resources` `fonts` `tokens` `presets`), 验收与探测 (`check_env` `check_text` `check_layout` `check_ink` `check_redaction` `check_audio` `qa` `brightness` `psnr_check` `preview` `gifpreview` `beats` `loops` `cutmusic` `perf_probe` `bench_encode`), 风格牌堆 (`styles` `style_lottery`), 编码封装 (`assemble.ps1` `assemble_core` `assemble_progress`)
+- `scripts/` 按职责分六组: 共享常量 (`video_conf` `font_paths`), 引擎 (`canvas` `img_np` `three` `print_kit` `dsp` `orchestra` `music` `sfx`), 工程与排程 (`new_project` `timing` `audio_env` `render_parallel` `resources` `fonts` `tokens` `presets`), 验收与探测 (`check_env` `check_text` `check_layout` `check_ink` `check_redaction` `check_audio` `qa` `brightness` `psnr_check` `preview` `gif_preview` `beats` `loops` `cut_music` `perf_probe` `bench_encode`), 风格牌堆 (`styles` `style_lottery`), 编码封装 (`assemble.ps1` `assemble_core` `assemble_progress`)
 - 验收与探测这一组里有两条上下游: `check_layout.py` 从场景源码静态抽出文字框并 `--json` 落盘, `check_ink.py` 拿这份 JSON 到已渲染的帧上量"框里有没有字"; 前者是静态的, 后者是渲染后的, 缺一个就有一类缺陷查不出来
 - 风格牌堆有两个来源: 牌面数据在 `scripts/styles.py`, 逐牌说明与总览表在 `references/styles.md`, 两者的一致性由 `style_lottery.py --check` 当场校验
 - 同类仓库的对比与重构方案记录在 `temp/reference-analysis/00-aggregate.md`, 属开发期产物, 不进交付
@@ -52,7 +52,7 @@ Agent-Video-Driver.SKILL 是一个 Agent 技能仓库，核心产物是 `agent-v
 - 音频分析工程是主工程仓库内的内部工程集合, 位于 `audio-analyse-project/<id>/`, 不是独立仓库, 随主工程仓库入库并在被主工程吸纳使用后通过主工程间接入库其成果; 每个音频分析工程独立开发并单独维护自己的 `.gitignore`, 不把工程级忽略规则写入根目录 `.gitignore`; 提交时保证单个 commit 只包含某一个音频分析工程内容或只包含主工程内容; 全体 `AGENTS.md` 系列文档 (根目录与各音频分析工程内) 均完整入库, 不得加入忽略列表
 - 音频分析工程内允许在 `audio/` 保留本地 MP3 副本, 但必须被该工程 `.gitignore` 忽略; 规范音频唯一存放于对应主技能模板 `agent-video-driver/templates/<id>/bgm/`, 各工程 `README.md` 必须用相对路径链接指向对应模板 BGM, 保证同一 MP3 不在仓库出现多个提交副本; 各工程 `analysis/` 存放解析脚本生成的 CSV, JSON, NPZ 等中间数据与图表, 缺失项由用户后续补齐; 跨音频分析工程通用脚本集中在 `audio-analyse-project/scripts/` 并配套 `README.md`; 新增音频分析工程规范见 `audio-analyse-project/docs/how2new.audio-analyse-project.md`, 由 `docs/how2new.template.md` 链接导读; 相关术语统一使用「音频分析工程」
 - 音频侧从一条配乐扩成三层: 配乐 (逐小节意图编排), 拟音轨 (自产音色或用户素材, 按 cue 表落位), 按帧导出的音频包络 (供画面取用)
-- `scripts/videoconf.py` 与 `scripts/fontpaths.py` 是共享常量层: 帧文件命名, 帧完整性阈值, 退出码语义表, 编码器参数映射, 验收门槛与字体路径表各只有一处定义
+- `scripts/video_conf.py` 与 `scripts/font_paths.py` 是共享常量层: 帧文件命名, 帧完整性阈值, 退出码语义表, 编码器参数映射, 验收门槛与字体路径表各只有一处定义
   它存在的理由是这些值都有多个消费方 (渲染侧与编码/抽帧/验收/预览侧), 过去每处各写一份, 而改一处漏其余几处的症状是**静默**的, 只体现为偏色, 掉帧或残片, 不报错
 - 技能运行时把用户的工作目录当作项目根，中间产物落 `temp/`，最终产物落用户指定的交付目录
 - `site/` 与 `.github/workflows/` 是分发与展示层，不参与技能运行
@@ -102,7 +102,7 @@ Agent-Video-Driver.SKILL/
 │   ├── scripts/                # 跨音频分析工程通用工具与 README.md
 │   ├── vke/                    # VKE 音频分析工程
 │   └── whatif/                 # Whatif 音频分析工程
-├── docs/                       # 版本文档 (v*-*.md 被 git 忽略) 与 how2new.template.md (新增预设规范)
+├── docs/                       # 版本文档 (v*-*.md 被 git 忽略), how2new.template.md (新增预设规范) 与 filename-mapping.md (文件名映射)
 ├── AGENTS.project.md           # 项目信息, 随主工程入库
 ├── temp/                       # 开发期临时产物, 被 git 忽略
 ├── AGENTS.md                   # Agent 开发协作守则, 随主工程入库
@@ -197,8 +197,8 @@ Agent-Video-Driver.SKILL/
 索引性说明（全局常量定义位置）：
 
 - `agent-video-driver/scripts/canvas.py` 第 41 到 83 行: `W` `H` `SS` `FPS` `DUR` `BPM` `BEAT` `BAR` `CUTS` `OX` `OY` `U` `FRAMES` `FRAME_PATTERN` `frame_path()` `FONT_PATH` `margin_px()` `caption_y()` `footer_y()`; 第 311 到 341 行: `configure()` `aspect_preset()`
-- `agent-video-driver/scripts/videoconf.py`: 帧文件命名, 帧完整性阈值, 退出码语义表, 编码器参数映射与验收门槛的唯一来源; `color_args()` `gop_args()` `encoder_args()` 与两条编码路线共用
-- `agent-video-driver/scripts/fontpaths.py`: 字体路径表与字形回退链的唯一来源, 渲染与两处体检共用
+- `agent-video-driver/scripts/video_conf.py`: 帧文件命名, 帧完整性阈值, 退出码语义表, 编码器参数映射与验收门槛的唯一来源; `color_args()` `gop_args()` `encoder_args()` 与两条编码路线共用
+- `agent-video-driver/scripts/font_paths.py`: 字体路径表与字形回退链的唯一来源, 渲染与两处体检共用
 - `agent-video-driver/scripts/dsp.py` 第 13 行: `SR`
 - `agent-video-driver/scripts/resources.py` 第 48 到 80 行: `THREADS_MIN` `THREADS_MAX` `THREADS_DIV` `WORKERS_MIN` `WORKERS_MAX` `LOAD_BUSY_PERCENT` `LOAD_SLOW_PERCENT` `LOAD_BLOCKED_PERCENT` `SLOW_MIN_LOGICAL` `PRESET_SLOW` `PRESET_MEDIUM` `PRIORITY` `FRAME_PNG_MB` `VIDEO_FPS` `OUT_MB_PER_30S` `DISK_SAFETY` `MEM_BLOCKED_GB`
 - `agent-video-driver/scripts/orchestra.py` 第 362 到 385 行: `INTENT_ROWS` `INTENT_ALIAS`
@@ -206,13 +206,13 @@ Agent-Video-Driver.SKILL/
 - `agent-video-driver/scripts/sfx.py` 第 61 到 63 行: `WHOOSH_WARN` `DENSITY_MIN_SECONDS` `SILENCE_HINT_SECONDS`; 第 338 到 352 行: `SYNTH_TABLE`, 第 363 与 364 行: `CHORD_SYNTHS` `LEN_SYNTHS`
 - `agent-video-driver/scripts/audio_env.py` 第 41 到 42 行: `BAND_EDGES` `BAND_NAMES`
 - `agent-video-driver/scripts/styles.py` 第 29 行起: 牌堆数据 `DECK`; 第 540 到 634 行: `draw_many()` `deck_table()` `check_deck()` (牌堆与总览表的一致性校验)
-- `agent-video-driver/scripts/timing.py` 第 146 行: `parse_bars_spec()` (小节播放表解析, 与 `cutmusic.py` 的剪辑表同口径)
+- `agent-video-driver/scripts/timing.py` 第 146 行: `parse_bars_spec()` (小节播放表解析, 与 `cut_music.py` 的剪辑表同口径)
 - `agent-video-driver/scripts/three.py` 第 273 行: `KEY` (3D 点云的主光方向)
-- `agent-video-driver/scripts/printkit.py` 第 23 到 37 行: `INK` `TONES` (印刷油墨色与网点档)
+- `agent-video-driver/scripts/print_kit.py` 第 23 到 37 行: `INK` `TONES` (印刷油墨色与网点档)
 - `agent-video-driver/scripts/perf_probe.py` 第 59 到 94 行: `SLOW_ROUNDS` `N_LINE` `N_DISC` `N_RRECT` `N_POLY` `N_DASHED` `N_ARC` `N_GLOW_LINE` `N_GLOW_DISC` `N_TEXT` `SAMPLE_NU` `SAMPLE_NV` `OBJ_R_RATIO` `SPLAT` `SOFTEN` `SHIFT_D` `ONESHOT_SIGMA` `PNG_COMPRESS` `PNG_COMPRESS_ALT` `COV_THRESHOLD`; 第 407 行: `sustained()` (持续负载实测, 撞功耗墙后尾部变慢, 工期与并行度用持续值); 第 572 行: `frame_hash()` (同一帧渲两次比字节哈希, 核确定性)
 - `agent-video-driver/templates/theme.py` 第 18 到 91 行: `AUTHOR` `AUTHOR_URL` `CREDIT_LINE` `BYLINE` `FPS` `BPM` `DUR` `BEAT` `BAR` `BARS` `NFRAMES` `W` `H` `FRAME_PREFIX` `BG_TOP` `BG_BOT` `BG_LIGHT` `ACCENT_1` `ACCENT_2` `ACCENT_3` `ACCENT_4` `TEXT` `TEXT_DIM` `FONT_TITLE` `FONT_TEXT` `FONT_MONO` `FONT_MONO_REGULAR` `SIZE_SUB` `SIZE_EMPHASIS` `SIZE_CAPTION` `SIZE_NOTE` `TRACK_TITLE` `TRACK_CAPTION` `SEG` `SEG_OF_DEMO` `SCREEN_COUNT`
 - `agent-video-driver/templates/scene_module.py` 第 53 到 122 行: 取值函数 `tval()` 与回退常量 `BPM` `DUR` `W` `H` `SEG` `CUTS` `PLAN` `WORKERS_DIV` `WORKERS_MAX` `SEG_OF_DEMO` `SCREEN_COUNT` (优先级 theme.py 高于回退常量), 第 104 行: 可选的包络钩子 `ENV`
-- `agent-video-driver/scripts/assemble_core.py` 第 68 行: `MIN_FRAME_BYTES` `FRAME_TOLERANCE` (取自 `videoconf.py`); 第 114 到 164 行: `broken_frames()` `report_broken()` `probe_frame_count()` `probe_stream_tags()` `stream_tag_gaps()` `probe_av_durations()` (后三个是成片流信息硬闸: 色彩标签与音画等长); 第 363 行起: `color_args()` `gop_args()` (薄封装, 真实定义在 `videoconf.py`, 三条编码命令共用同一套)
+- `agent-video-driver/scripts/assemble_core.py` 第 68 行: `MIN_FRAME_BYTES` `FRAME_TOLERANCE` (取自 `video_conf.py`); 第 114 到 164 行: `broken_frames()` `report_broken()` `probe_frame_count()` `probe_stream_tags()` `stream_tag_gaps()` `probe_av_durations()` (后三个是成片流信息硬闸: 色彩标签与音画等长); 第 363 行起: `color_args()` `gop_args()` (薄封装, 真实定义在 `video_conf.py`, 三条编码命令共用同一套)
 - `agent-video-driver/scripts/qa.py` 第 83 到 87 行: `MAE_NEAR_SAME` `MAE_DUPLICATE` `REWRITE_WINDOW_S` `REWRITE_FRAC`; 第 92 到 106 行: `BLANK_LUMA` `BLANK_UNIQ` `FLAT_SAT` `FLAT_UNIQ` `UNIQ_W` `BG_DIFF_LUMA` `SAFE_FRAC` `FIRST_FRAME_LUMA` (空白帧, 平板帧, 与纯背景差分, 首帧非黑四类的判据值); 第 490 到 491 行: `P95_MIN` `P99_MIN` (偏暗两档门槛); 第 505 行: `dark_verdict()` (两个分位数达标其一才算合格, 防暗场构图被误伤)
 - `agent-video-driver/scripts/brightness.py` 第 42 到 45 行: `P95_MIN` `P99_MIN` `BRIGHT_FRAC_LOW`; 第 48 到 49 行: `NEAR_BLACK` `NEAR_WHITE` (近黑近白占比); 第 58 行: `banding()` (色带同值段统计); 第 152 行: `judge()` (亮部判据取 p95 与 p99 达标其一); 判出不合格时返回退出码 1, 不再只打印
 - `agent-video-driver/scripts/check_layout.py` 第 59 到 66 行: `TEXT_CALLS` `DEFAULT_GAP_RATIO`; 未登记却长得像画字的调用会进未解析项 (防自建封装让检查整体空转); 第 92 行: `collect_scopes()` (函数与分支标签, 用于排除跨幕与互斥分支的误报); 第 274 行: `ink_rect()`; 第 559 行: `jsonable()` (把块的 frozenset 标签转成 JSON 能写的形态, 不转的话 `--json` 会直接抛序列化错误); 第 581 行: `analyse()`; 第 619 行: `out_of_bounds()` (越界档, 下沿边距单独放宽给底部字幕带)

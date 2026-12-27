@@ -39,7 +39,7 @@
 | 段 | 一帧里包含什么 | 依据 |
 |:---:|:---:|:---:|
 | A | Pillow 矢量与文字: 直线, 实心圆, 圆角矩形, 多边形, 虚线, 圆弧, 发光线与发光圆, 以及 `text` `text_fit` `text_cap` `rich` `measure` 驱动的文字 | `canvas.py` 的 `C` |
-| B | numpy 后期: 覆盖率包围盒内的箱式模糊 (sigma=1.2) 与全网格 `min_filter` (r=1) | `imgnp.py` 的 `blur` `min_filter` |
+| B | numpy 后期: 覆盖率包围盒内的箱式模糊 (sigma=1.2) 与全网格 `min_filter` (r=1) | `img_np.py` 的 `blur` `min_filter` |
 | C | 3D 点云: 曲面采样, 点云渲染, 与画布合成 | `three.py` 的 `sample` `render`, `canvas.C.cloud` |
 | D | 帧写盘: `img.save(compress_level=3)`, 与 `canvas.render_range` 同一个调用 | `canvas.py` 的 `render_range` |
 | 帧组装 | 画布初始化 (背景拷贝) 与 `reduce(SS)` 降采样 | `canvas.py` 的 `C` 与 `render_frame` |
@@ -153,7 +153,7 @@
 五条读数:
 
 - 半径从 1 提到 9, 箱式路径只从 1098.05 涨到 1135.58 ms (+3.4%): 它的成本几乎全在填充边界的复制与前后缀和, 与窗口宽度关系很小
-- 同一半径 9 上, 前缀和箱式 1135.58 ms 对 FFT 2531.05 ms (第五节的变体行), 箱式便宜 2.2 倍. `imgnp.blur` 现在的分界是 sigma 小于 3 走箱式, 实测在这个网格上箱式的优势一直延伸到 r=9
+- 同一半径 9 上, 前缀和箱式 1135.58 ms 对 FFT 2531.05 ms (第五节的变体行), 箱式便宜 2.2 倍. `img_np.blur` 现在的分界是 sigma 小于 3 走箱式, 实测在这个网格上箱式的优势一直延伸到 r=9
 - 邻域滤波的成本与半径近似线性: r=1 是 266.22 ms, r=2 是 510.30 ms, 因为 r=2 要做的错位比较次数是 r=1 的两倍
 - 同样走箱式且同为 r=1 的两次调用: 全网格 1098.05 ms, 覆盖率包围盒 (633 x 606, 占全网格 4.6%) 内 23.34 ms, 相差 47 倍. 全画幅算子的第一手段就是收进包围盒
 - 写盘的 3 档与 6 档在另外几次运行里高低并不一致 (有一次 3 档更贵), 所以不要用这张表选压缩档; 这两行只说明落盘本身是百毫秒量级
@@ -248,7 +248,7 @@ python agent-video-driver/scripts/perf_probe.py --repeat 3 --size 960x540 --out 
 - `--size WxH` 是设计画幅, 缺省 1920x1080; 超采样倍数沿用 `canvas.py` 的 `SS=2`, 画布网格是设计画幅的两倍
 - `--out DIR` 是帧写盘段的落盘目录, 缺省 `temp/perf_probe`; 探针只在它下面覆盖写一张 `frame_<W>x<H>.png`, 不写别的路径
 - 三个参数都有 `--help` 说明
-- 探针不依赖工程目录之外的东西: 它只 import 同目录的 `canvas.py` `imgnp.py` `three.py` 与标准库; 文字那几行需要 `canvas.py` 的 `FONT_PATH` 指向的字体存在, 缺字体时文字行会报错而不是静默给个假数
+- 探针不依赖工程目录之外的东西: 它只 import 同目录的 `canvas.py` `img_np.py` `three.py` 与标准库; 文字那几行需要 `canvas.py` 的 `FONT_PATH` 指向的字体存在, 缺字体时文字行会报错而不是静默给个假数
 - 一次完整运行 (`--size 1920x1080 --repeat 9`) 在本机实测耗时 78, 82, 93 秒 (三次运行)
 - 复测时机器上别的同时在跑的重活会把结果抬高数倍, 这是本机实测到的事实 (见第十节); 探针每张表都带内存带宽参照行, 就是给这件事用的
 

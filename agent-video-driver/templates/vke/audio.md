@@ -40,4 +40,4 @@ python scripts/music.py 108 100 score.wav "7.2,16.8,26.4,36,50.4,64.8,79.2,91.2,
 |:---:|:---:|:---:|
 | 原版经典 BGM (默认) | 按本文件配方直接合成 | 无 |
 | 换 `scripts/orchestra.py` 管弦乐 | 同 BPM 与切点, 用 `--arrange-file arrange.txt` 同表 | 重出试听, 重跑 `check_audio.py` (缺省管弦乐档) |
-| 用户自备音乐 | 走通用自备音乐路线: `beats.py` 反推拍表, `cutmusic.py` 按小节剪, `audio_env.py` 导出包络 | 画面服从用户音乐的拍表, 不再锁定 100 BPM |
+| 用户自备音乐 | 走通用自备音乐路线: `beats.py` 反推拍表, `cut_music.py` 按小节剪, `audio_env.py` 导出包络 | 画面服从用户音乐的拍表, 不再锁定 100 BPM |

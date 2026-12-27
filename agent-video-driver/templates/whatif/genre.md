@@ -56,5 +56,5 @@
 ## 六, 系列化复用
 
 - 同一系列各期只换三样: 假设文案, 版图状态表, 数字 (天数与票数); `theme.py` 与版式不动
-- 版式语法固定后, 把每期地图推演表存成 `map_timeline.md` 实例, 下一期直接复制改内容
+- 版式语法固定后, 把每期地图推演表存成 `map-timeline.md` 实例, 下一期直接复制改内容
 - 起工程一律 `python scripts/new_project.py <项目目录> --preset whatif`, 口径与验收按本预设与 `PRESET.md`

@@ -34,7 +34,7 @@ audio: BGM 默认用户自备 (系列常用 ELECTROSOULS 类曲目, 不打包), 
 ## 与通用流程的差异
 
 - 阶段 1 追加两个必问项: 本期假设一句话, 以及免责声明口径 (默认上屏加文案两处)
-- 阶段 2 不写普通分镜, 改填 `map_timeline.md` 的地图推演表: 一屏一行, 写清时间标记, 事件, 版图状态 (哪些地区换色或加标记), 镜头, HUD 与声音
+- 阶段 2 不写普通分镜, 改填 `map-timeline.md` 的地图推演表: 一屏一行, 写清时间标记, 事件, 版图状态 (哪些地区换色或加标记), 镜头, HUD 与声音
 - 阶段 3 风格锁定为战略沙盘深色系, 只出配色与对白字卡方向候选; 配乐先问用户是否自备 BGM, 有则走 `beats.py` 路线
 - 版图一律是代码绘制的示意多边形, 不是真实地理底图; 需要真实边界时由用户自备 GeoJSON 并在实施前确认
 - 文案表第二列同时写旁白字幕与上屏短对白; 电话对白与 HUD 数字要在 `screen-script.md` 里单列
@@ -44,7 +44,7 @@ audio: BGM 默认用户自备 (系列常用 ELECTROSOULS 类曲目, 不打包), 
 - `theme.py` 预设版配置源: 9:16, 96 BPM, 60 秒, 战略沙盘色板
 - `scene_module.py` 预设版场景骨架: 假设开场卡加版图推演舞台 (示意版图, 电话 HUD, 天数计数, 免责声明)
 - `prompts/brief.md`, `prompts/requirements.md`, `prompts/style-and-score.md`, `prompts/screen-script.md` 预设版确认单与文案表
-- `genre.md` 系列公式与合规红线, `map_timeline.md` 地图推演表, `audio.md` 自备 BGM 配方, `arrange.txt` 无自备音频时的 24 小节意图表
+- `genre.md` 系列公式与合规红线, `map-timeline.md` 地图推演表, `audio.md` 自备 BGM 配方, `arrange.txt` 无自备音频时的 24 小节意图表
 
 ## 能力边界
 

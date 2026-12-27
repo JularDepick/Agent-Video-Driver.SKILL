@@ -33,7 +33,7 @@ templates/<id>/
 ├── preset.md        必需, frontmatter 清单加正文说明
 ├── genre.md         必需, 体裁方法论
 ├── audio.md         推荐, 声音契约
-├── map_timeline.md  可选, 体裁专属的分镜表或数据表
+├── map-timeline.md  可选, 体裁专属的分镜表或数据表
 ├── arrange.txt      可选, 配乐逐小节意图表
 ├── theme.py         可选, 预设版配置源骨架
 ├── scene_module.py  可选, 预设版场景骨架

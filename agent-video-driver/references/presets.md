@@ -28,7 +28,7 @@ templates/
 │   ├── theme.py              # 可选, 预设版配置源骨架 (须保留锚点行)
 │   ├── scene_module.py       # 可选, 预设版场景骨架 (须保留锚点行)
 │   ├── scripts/              # 可选, 预设专属脚本, 起工程时复制进工程 scripts/
-│   └── <其他文档或数据>        # 可选, 如 map_timeline.md, example-*.md, arrange.txt
+│   └── <其他文档或数据>        # 可选, 如 map-timeline.md, example-*.md, arrange.txt
 └── ...
 ```
 

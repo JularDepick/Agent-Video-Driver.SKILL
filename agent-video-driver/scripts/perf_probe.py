@@ -4,7 +4,7 @@
 
 在本机实测并把单帧成本按部件拆开. 四段口径:
   A  Pillow 矢量与文字绘制通道, 画在 SS 倍画布上
-  B  numpy 后期通道, 用 imgnp 的模糊与邻域滤波
+  B  numpy 后期通道, 用 img_np 的模糊与邻域滤波
   C  3D 点云通道, 用 three 的采样, 渲染, 与画布合成
   D  帧写盘, 与 canvas.render_range 同一个 PNG 落盘调用
 最后按一次真实渲染的顺序把上面四段与帧组装串成"整帧"再量一遍, 用来核对差额.
@@ -53,7 +53,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import canvas as cv
-import imgnp as ig
+import img_np as ig
 import three as th
 
 # --------------------------------------------------------------- 测量参数
@@ -79,7 +79,7 @@ OBJ_R_RATIO = 0.16
 SPLAT = 2
 SOFTEN = 2
 
-# 亚像素平移的偏移量, 单位像素; 与 printkit.separate 的 misreg 同一量级
+# 亚像素平移的偏移量, 单位像素; 与 print_kit.separate 的 misreg 同一量级
 SHIFT_D = (1.4, -0.9)
 
 # 一次性纸底用的低频层模糊半径; 只进对照表与变体行, 不进每帧口径
@@ -371,7 +371,7 @@ def post_chain(cov):
     后期段的一帧工作量: 两个真实逐帧算子
 
     箱式模糊 sigma=1.2 在覆盖率包围盒内, 这是 three.render(soften=) 的路径;
-    min_filter r=1 在全网格上, 这是 printkit.outline 的内侧剪影线.
+    min_filter r=1 在全网格上, 这是 print_kit.outline 的内侧剪影线.
     大半径 FFT 模糊与亚像素平移不在这条链上: 前者是纸底这类一次性产物, 后者只在套印偏移
     那一拍为非零, 两者分别由 post_chain_oneshot 与 post_chain_offset 单独量.
     产物在本探针里不进画面, 只计时; 真正上屏的合成成本属于调用方, 不在四段口径里.

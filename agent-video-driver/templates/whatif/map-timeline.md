@@ -1,6 +1,6 @@
-# 假如xxxx: 地图推演表 (map_timeline)
+# 假如xxxx: 地图推演表 (map-timeline)
 
-复制本文件到工作目录的 `map_timeline.md`, 这是 whatif 预设的核心分镜表. 每一行是一屏, 版图状态与 HUD 数字是验收的硬指标, 写不出来的列说明这一屏还没想清楚.
+复制本文件到工作目录的 `map-timeline.md`, 这是 whatif 预设的核心分镜表. 每一行是一屏, 版图状态与 HUD 数字是验收的硬指标, 写不出来的列说明这一屏还没想清楚.
 
 ## 一, 表头与填写口径
 
@@ -48,5 +48,5 @@
 
 - 版图舞台写在 `scene_module.py` 的 `s_chart` 里, 框内坐标按归一化坐标写 (0 到 1), 换画幅不用改
 - 三个阵营多边形默认 6 个顶点, 坐标在场景模块的 `LAND` 字典里; 每期替换成自己的板块形状
-- 屏数变化时先改 `script.md` 与 `map_timeline.md`, 跑 `python scripts/timing.py script.md --bpm <BPM> --bars <小节数>` 重建 `temp/plan.json`, 再跑 `python scene_module.py segments` 核对段数
+- 屏数变化时先改 `script.md` 与 `map-timeline.md`, 跑 `python scripts/timing.py script.md --bpm <BPM> --bars <小节数>` 重建 `temp/plan.json`, 再跑 `python scene_module.py segments` 核对段数
 - 免责声明屏不计入对白节奏, 单独放在最后一幕或最后一屏, 停留不少于 2.5 秒

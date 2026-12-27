@@ -19,7 +19,7 @@ canvas.FRAMES 与 nframes(), 不自己 import 一份缺省值.
 """
 import argparse
 
-# 帧名与编码参数取自共享定义 (scripts/videoconf.py), 不在本文件另写一份
+# 帧名与编码参数取自共享定义 (scripts/video_conf.py), 不在本文件另写一份
 
 
 
@@ -27,16 +27,16 @@ import os
 import subprocess
 import sys
 import time
-# 把本文件所在目录挂进 sys.path: 共享模块 (videoconf / fontpaths) 必须能找到,
+# 把本文件所在目录挂进 sys.path: 共享模块 (video_conf / font_paths) 必须能找到,
 # 而本脚本可能以任意工作目录被调用 (工程根, 或 bench 的输出目录)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import videoconf as _videoconf
+import video_conf as _video_conf
 
 # 与 canvas.FRAME_PATTERN 保持一致; 不 import canvas, 单独复制走也能跑
 # 帧名取自共享定义, 不在这里写第二份
-FRAME_PATTERN = _videoconf.FRAME_PATTERN
+FRAME_PATTERN = _video_conf.FRAME_PATTERN
 POLL_SEC = 2.0
 
 for _stream in (sys.stdout, sys.stderr):

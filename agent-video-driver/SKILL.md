@@ -53,7 +53,7 @@ metadata:
 
 ### 门二, 合成确认门
 
-全量渲染与最终合成前各自再确认: 先 `python scripts/resources.py --for render|encode --frames N` 报核数, 负载, 内存, 磁盘与限额; 同意后按限额跑. 脚本内建: 不带 `-ConfirmAssembly`/`--yes` 只打印退出 3; `-ProbeOnly`/`--probe-only` 只探测; 资源不足退出 4, `-Force`/`--force` 才强行. 退出码见 `videoconf.py` (0 成功, 2 用法, 3 待确认, 4 应拦截, 5 真峰, 6 帧完整性, 7 状态不一致, 8 编码/混音失败, 9 流信息不合格, 130 中断). 长片用 `assemble_core.py` 分批续跑, `--redo N` 重编, `assemble_progress.py` 只读进度.
+全量渲染与最终合成前各自再确认: 先 `python scripts/resources.py --for render|encode --frames N` 报核数, 负载, 内存, 磁盘与限额; 同意后按限额跑. 脚本内建: 不带 `-ConfirmAssembly`/`--yes` 只打印退出 3; `-ProbeOnly`/`--probe-only` 只探测; 资源不足退出 4, `-Force`/`--force` 才强行. 退出码见 `video_conf.py` (0 成功, 2 用法, 3 待确认, 4 应拦截, 5 真峰, 6 帧完整性, 7 状态不一致, 8 编码/混音失败, 9 流信息不合格, 130 中断). 长片用 `assemble_core.py` 分批续跑, `--redo N` 重编, `assemble_progress.py` 只读进度.
 
 **交互节点** (先交付再问): 1 代价与立项; 2 覆盖方案; 3 风格样图; 4 配乐试听; 5 分镜故事板; 6 开头 10 秒样片; 7 全量渲染前; 8 最终合成前; 9 交付验收. 阶段 6 逐屏终检是 Agent 自查.
 
@@ -93,10 +93,10 @@ metadata:
 ## 五, 脚本与模板 (用法见各脚本 `--help` 与 references)
 
 - 工程与排程: `new_project.py` (预设/画幅/宽高/BPM/时长/帧率/风格参数), `presets.py` (列举/查看/校验), `timing.py` (小节/锚点), `resources.py`, `fonts.py`, `tokens.py`
-- 画面: `canvas.py` (文字/形状/缓动/发光, 图片 `image`/`image_panel`, `curve`, `mix`), `imgnp.py`, `three.py`, `printkit.py`
-- 声音: `dsp.py`, `orchestra.py`, `music.py`, `sfx.py`, `beats.py`, `loops.py`, `cutmusic.py`, `audio_env.py`, `check_audio.py`
-- 验收: `check_env.py`, `check_text.py`, `check_layout.py`, `check_ink.py`, `check_redaction.py`, `qa.py`, `brightness.py`, `psnr_check.py`, `preview.py`, `gifpreview.py`, `perf_probe.py`
-- 编码与常量: `assemble.ps1`, `assemble_core.py`, `assemble_progress.py`, `bench_encode.py`; `videoconf.py` (命名, 阈值, 退出码, 编码参数与验收门槛唯一来源), `fontpaths.py`
+- 画面: `canvas.py` (文字/形状/缓动/发光, 图片 `image`/`image_panel`, `curve`, `mix`), `img_np.py`, `three.py`, `print_kit.py`
+- 声音: `dsp.py`, `orchestra.py`, `music.py`, `sfx.py`, `beats.py`, `loops.py`, `cut_music.py`, `audio_env.py`, `check_audio.py`
+- 验收: `check_env.py`, `check_text.py`, `check_layout.py`, `check_ink.py`, `check_redaction.py`, `qa.py`, `brightness.py`, `psnr_check.py`, `preview.py`, `gif_preview.py`, `perf_probe.py`
+- 编码与常量: `assemble.ps1`, `assemble_core.py`, `assemble_progress.py`, `bench_encode.py`; `video_conf.py` (命名, 阈值, 退出码, 编码参数与验收门槛唯一来源), `font_paths.py`
 - 模板: `templates/` 顶层通用模板为 `theme.py`, `scene_module.py` 与 7 份流程 md (简报/阶段提示词/三张确认单/屏文案/分镜表); 预设见 `references/presets.md`. 默认 Python + Pillow 路线, 浏览器路线在受限沙箱不可用, 不影响流程 (`pitfalls.md`)
 
 ## 六, 内容底线 (四条不可协商)

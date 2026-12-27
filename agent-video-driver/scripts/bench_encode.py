@@ -25,7 +25,7 @@
 """
 import argparse
 
-# 帧名与编码参数取自共享定义 (scripts/videoconf.py), 不在本文件另写一份
+# 帧名与编码参数取自共享定义 (scripts/video_conf.py), 不在本文件另写一份
 
 
 
@@ -35,12 +35,12 @@ import shutil
 import subprocess
 import sys
 import time
-# 把本文件所在目录挂进 sys.path: 共享模块 (videoconf / fontpaths) 必须能找到,
+# 把本文件所在目录挂进 sys.path: 共享模块 (video_conf / font_paths) 必须能找到,
 # 而本脚本可能以任意工作目录被调用 (工程根, 或 bench 的输出目录)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import videoconf as _videoconf
+import video_conf as _video_conf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -125,13 +125,13 @@ COLOR_FILTER = ("format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709"
 
 def encoder_args(encoder, preset, crf, threads, fps=30):
     """
-    编码参数映射: 真源在 videoconf.py, 与两条生产路线共用同一份
+    编码参数映射: 真源在 video_conf.py, 与两条生产路线共用同一份
 
     本脚本存在的意义就是给生产路线做标定, 所以参数必须逐字一致; 曾经在这里
     另写一份, 于是 tune 与 profile 悄悄漂移, 量出来的体积与 PSNR 就不能拿来判
     "这一档够不够". 现在只留薄封装.
     """
-    return _videoconf.encoder_args(encoder, preset, crf, fps) + ["-threads", str(threads)]
+    return _video_conf.encoder_args(encoder, preset, crf, fps) + ["-threads", str(threads)]
 
 
 def vf_args(noise):
@@ -192,7 +192,7 @@ def main(argv=None):
     frames = a.frames
     # 与 canvas.FRAME_PATTERN 保持一致; 不 import canvas, 单独复制走也能跑
     # 帧名走共享定义, 不在这里再写一份字面量
-    pattern = _videoconf.frame_pattern_in(frames)
+    pattern = _video_conf.frame_pattern_in(frames)
     if not os.path.isdir(frames):
         print("找不到帧目录: %s" % frames)
         return 2

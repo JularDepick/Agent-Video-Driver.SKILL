@@ -17,15 +17,15 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageChops, ImageFilter
-# 帧名与编码参数取自共享定义 (scripts/videoconf.py), 不在本文件另写一份
+# 帧名与编码参数取自共享定义 (scripts/video_conf.py), 不在本文件另写一份
 
-# 把本文件所在目录挂进 sys.path: 共享模块 (videoconf / fontpaths) 必须能找到,
+# 把本文件所在目录挂进 sys.path: 共享模块 (video_conf / font_paths) 必须能找到,
 # 而本脚本可能以任意工作目录被调用 (工程根, 或 bench 的输出目录)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import videoconf as _videoconf
-import fontpaths as _fontpaths
+import video_conf as _video_conf
+import font_paths as _font_paths
 
 
 # Windows 的中文控制台默认是 GBK: 字形审计报告会原样打印上屏文本, 遇到 GBK 打不出的字符
@@ -50,9 +50,9 @@ OX, OY = W / 2.0, H / 2.0
 U = 100.0
 FRAMES = os.path.join("temp", "frames")
 # 帧文件命名的唯一来源: 外部脚本 (编码, 验收, 抽帧) 一律引用它, 不要各写一份字面量
-# 帧文件命名的唯一来源是 scripts/videoconf.py: 渲染落盘侧与全部外部消费方
+# 帧文件命名的唯一来源是 scripts/video_conf.py: 渲染落盘侧与全部外部消费方
 # (编码, 抽帧, 验收, 预览, 并行渲染, 编码器基准) 共用同一份定义
-FRAME_PATTERN = _videoconf.FRAME_PATTERN
+FRAME_PATTERN = _video_conf.FRAME_PATTERN
 
 
 def frame_path(i):
@@ -77,10 +77,10 @@ def footer_y():
     """底部进度线的缺省 y, 距底边 34"""
     return H - round(min(W, H) * 34.0 / 1080.0)
 
-# 字体路径表取自 fontpaths.py: 字形体检 (check_text) 与版面体检 (check_layout)
+# 字体路径表取自 font_paths.py: 字形体检 (check_text) 与版面体检 (check_layout)
 # 必须与渲染用同一张表, 否则"体检说缺字形, 渲染却正常"这类假警报无法排查.
 # 跨平台时用 scripts/fonts.py 探测后覆盖这张表, 见该脚本的输出格式
-FONT_PATH = dict(_fontpaths.DEFAULT_FONTS)
+FONT_PATH = dict(_font_paths.DEFAULT_FONTS)
 _fc = {}
 BG = None
 
@@ -88,8 +88,8 @@ BG = None
 # 某个字体键缺字符字形时, 按这张表依次尝试链上的下一个字体键
 # 中文字体常常缺上下标与数学符号, 等宽字体反而有; 等宽字体缺中文字形, 回退到中文
 # 不回退的话 Pillow 会静默画成空心方框, 而且不报错, 所以回退是默认行为, 不是可选项
-# 回退链与字体表同源 (fontpaths.py), 新增字体键时只改那一处
-FALLBACK = dict(_fontpaths.FALLBACK)
+# 回退链与字体表同源 (font_paths.py), 新增字体键时只改那一处
+FALLBACK = dict(_font_paths.FALLBACK)
 # 字形体检用的字号与画布边长, 只用于判断字形是否存在, 与实际上屏字号无关
 GLYPH_SIZE = 64
 GLYPH_BOX = 96
@@ -729,7 +729,7 @@ class C:
             layer = layer.point(lambda v: int(v * clamp(alpha)))
         if mode == "multiply":
             # 乘法按 alpha 加权: 结果 = base * (1 - a + a * layer/255).
-            # 这样层透明处完全不动, 有内容处按该色明度压下去; 与 printkit 的
+            # 这样层透明处完全不动, 有内容处按该色明度压下去; 与 print_kit 的
             # multiply_img 是同一套直觉. 早先的写法拿一张白底去乘整层, 会把
             # 半透明内容当成不透明色去乘, "画一个白盘再 multiply" 反而压不出白.
             a = np.asarray(layer.getchannel("A"), dtype=np.float32) / 255.0
@@ -973,7 +973,7 @@ class C:
 
     def multiply_img(self, screen):
         """
-        与一张 uint8 屏图做乘法混合, 屏图由 printkit.screen_u8 生成
+        与一张 uint8 屏图做乘法混合, 屏图由 print_kit.screen_u8 生成
 
         乘法在 PIL 里做(C 实现), 比 numpy 浮点混合快一个数量级, 这是印刷风格能逐帧
         渲染的关键. 屏图是"无墨处 255, 满墨处油墨色", 于是结果等于把这块油墨版

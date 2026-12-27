@@ -133,8 +133,8 @@ python scripts/check_layout.py scene_module.py --json temp/qa/layout.json
 字符图能核对构图, 总览图能核对屏序, 但两者都看不出运动. 风格确认阶段给用户看 GIF 最省事:
 
 ```
-python scripts/gifpreview.py temp/frames_proj --from 0 --to 300 --every 5 -o temp/preview.gif
-python scripts/gifpreview.py temp/frames_proj --from 900 --to 1200 --every 3 --fps 15
+python scripts/gif_preview.py temp/frames_proj --from 0 --to 300 --every 5 -o temp/preview.gif
+python scripts/gif_preview.py temp/frames_proj --from 900 --to 1200 --every 3 --fps 15
 ```
 
 - 缺省按总帧数与 `--max-frames` (120) 自动定步长, 逐帧存会得到一个几百兆的 GIF
@@ -270,7 +270,7 @@ ffmpeg -framerate 30 -i temp\frames\n%05d.png -i temp\video_only.mp4 -lavfi "[0:
 format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv
 ```
 
-**不要用 `colorspace` 滤镜替代**: 它会真做一次色彩转换, 实测把同一段 90 帧的 PSNR 从 55.2 dB 打到 28.1 dB, 直接掉到 45 dB 判据之下. `setparams` 只写帧头标签不碰像素, 三个标签全对而 PSNR 保持 51.8 dB (扣掉的是颗粒滤镜的固有代价, 与标签无关). 三条路线 (一次编完, 分批, 基准) 的滤镜链与色彩标签现在都取自 `scripts/videoconf.py`, 改一处即可.
+**不要用 `colorspace` 滤镜替代**: 它会真做一次色彩转换, 实测把同一段 90 帧的 PSNR 从 55.2 dB 打到 28.1 dB, 直接掉到 45 dB 判据之下. `setparams` 只写帧头标签不碰像素, 三个标签全对而 PSNR 保持 51.8 dB (扣掉的是颗粒滤镜的固有代价, 与标签无关). 三条路线 (一次编完, 分批, 基准) 的滤镜链与色彩标签现在都取自 `scripts/video_conf.py`, 改一处即可.
 
 **音画必须等长**: 平台上出现黑尾或静音尾, 根因就是音轨比视频长, 而这个现象在中间产物上看不出来, 只有在成片上分离读出两条流的 duration 才能对上. 判据是两条流相差不超过一帧, 由编码脚本在交付前核对.
 

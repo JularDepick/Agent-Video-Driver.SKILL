@@ -1,6 +1,6 @@
 # 印刷与 riso 路线
 
-原语在 `scripts/printkit.py`, 共用的 numpy 基元在 `scripts/imgnp.py`.
+原语在 `scripts/print_kit.py`, 共用的 numpy 基元在 `scripts/img_np.py`.
 
 ## 核心观念
 
@@ -23,7 +23,7 @@
 ## 纸底
 
 ```python
-import printkit as pk
+import print_kit as pk
 paper = pk.paper_field(cv.W * cv.SS, cv.H * cv.SS, base=(243, 238, 229), seed=11)
 c.composite(paper, mode="over")
 ```

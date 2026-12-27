@@ -21,7 +21,7 @@
 | 单屏白字够不够亮 | 逐屏表的 p95 列; 需要补量并落表时 `python scripts/brightness.py <帧文件...> --md temp/qa/bright.md` | 阶段 6 |
 | 第 N 屏属于哪一幕哪个函数 | `python scene_module.py screen N` (不给屏号打全表) | 阶段 6 |
 | 构图与元素位置 | `python scripts/preview.py <帧文件>`, 亮场加 `--ink` | 阶段 5 渲染期 |
-| 运动与转场 | `python scripts/gifpreview.py temp/frames_proj --from A --to B` | 阶段 5 渲染期 |
+| 运动与转场 | `python scripts/gif_preview.py temp/frames_proj --from A --to B` | 阶段 5 渲染期 |
 | 卡点落没落在切点帧 | `python scripts/qa.py out/成片.mp4 --plan temp/plan.json --anchor <屏号>` | 阶段 8, 编码后 |
 | 画质与响度与真峰 | `python scripts/psnr_check.py --frames temp/frames_proj --video <视频流或成片>`, 响度与真峰见 verification.md | 阶段 8, 编码后 |
 
@@ -82,7 +82,7 @@
 1. **取三张风格候选**: 用户没有点名风格或参考片时跑 `python scripts/style_lottery.py --pick 3 --write <工作目录>` (牌堆两张表的一致性由 `--check` 当场校验, 改动 `styles.py` 后必跑一次), 取三张尽量落在不同档位的牌 (至少一张轻的); 用户点名了风格或参考片就跳过取候选, 直接按 `references/styles.md` 对应的那一节走
 2. **出三张候选样图**: 三张候选各出一张**同内容**的样图 (同一个标题或同一句正文, 只换风格), 拼在一起交给用户, 每张附一句与题材绑定的推荐, 并写明它的档位与完整度 (详细牌 / 指导牌 / 总览牌); 三张的底板明度与强调色必须差别看得出来. 只用标题卡或声明卡当样图不行, 那是全片最特殊的一屏, 判断不了后面的演示元素; 只给一张候选等于没给选择. 出完把三张样图的**文件路径**交给用户, 等他挑定
 3. **配色与配乐试听**: 配色按 `SKILL.md` 门一确认 (给三到五个差别看得出来的色相方向让用户挑, 或请用户直接给主色与底色, 必须落到明确色值); 配乐出两到三段 8 秒试听 (同一段画面配不同音色取向) 让用户选, 做法是把时长参数给 8 秒分别合成一次, 例如 `python scripts/orchestra.py 8 <BPM> score_A.wav 3 audio` 与 `python scripts/music.py ...` 各一段; 给用户的是文件路径, 不是"我打算用管弦乐"这句结论. 风格, 配色与配乐取向三项都落进 `prompts/style-and-score.md`, 用户挑定的牌用 `python scripts/style_lottery.py --style <id> --write <工作目录>` 落成 `STYLE.md`; 三项齐了才写分镜
-4. **排拍表**: 跑 `python scripts/timing.py script.md --bpm <BPM> --bars <小节数> --anchor <屏号:小节号>`, 产出 `temp/plan.json` 与 `temp/plan.md`; 屏号用跨幕连续编号, 小节号从 1 开始. `--bars` 既可给整数小节数, 也可给**小节播放表** (形如 `1-3,3-5,8-end`, 与 `scripts/cutmusic.py` 的剪辑表同一口径, 重复某段表示重复播放); 给播放表时 `--anchor 屏号:小节号` 钉的是**原曲小节号**, 会在播放表里找它的首次出现位置, 于是剪过音乐之后锚点仍然有效; `--source-bars N` 用来把 `end` 解释成"剪到原曲第 N 小节". 排不下时会报清缺口并给三条**可直接执行**的路径: 精简文案, 调大总小节数, 或回头剪音乐 (打印 `beats.py` 加 `loops.py` 加 `cutmusic.py` 的命令与区间). `plan.json` 同时记视频小节与原曲小节 (`bars_plan` 与 `source_bars`), 所以两份时间轴只有一处真源
+4. **排拍表**: 跑 `python scripts/timing.py script.md --bpm <BPM> --bars <小节数> --anchor <屏号:小节号>`, 产出 `temp/plan.json` 与 `temp/plan.md`; 屏号用跨幕连续编号, 小节号从 1 开始. `--bars` 既可给整数小节数, 也可给**小节播放表** (形如 `1-3,3-5,8-end`, 与 `scripts/cut_music.py` 的剪辑表同一口径, 重复某段表示重复播放); 给播放表时 `--anchor 屏号:小节号` 钉的是**原曲小节号**, 会在播放表里找它的首次出现位置, 于是剪过音乐之后锚点仍然有效; `--source-bars N` 用来把 `end` 解释成"剪到原曲第 N 小节". 排不下时会报清缺口并给三条**可直接执行**的路径: 精简文案, 调大总小节数, 或回头剪音乐 (打印 `beats.py` 加 `loops.py` 加 `cut_music.py` 的命令与区间). `plan.json` 同时记视频小节与原曲小节 (`bars_plan` 与 `source_bars`), 所以两份时间轴只有一处真源
 5. **写分镜**: 用 `templates/storyboard.md` 填一张表 (段落表含"观众要读懂什么"与"声音"两列, 并填声音设计一节), 必须包含:
 
 | 字段 | 说明 |
@@ -331,7 +331,7 @@ python scripts/assemble_progress.py --watch
   | 编码前字节体检 | `assemble_core.py` 与 `assemble.ps1` 开工前 | 没有 0 字节或小于 `--min-frame-bytes` (缺省 128) 的帧 | 点名坏帧帧号, 退出 6, 不编码 |
   | 编码后帧数核对 | 每批编完按 `-progress` 的 frame 计数, 拼接后再数一次 `nb_read_frames` | 都等于计划帧数, 差不超过 1 帧 | 判定残片, 拒绝进入混音, 退出 6 |
 
-  两条编码路线的退出码语义一致, 完整表在 `scripts/videoconf.py`: 6 是帧完整性不合格, 8 是编码或混音失败. 按退出码写自动化判断时不必区分走的是哪条路线.
+  两条编码路线的退出码语义一致, 完整表在 `scripts/video_conf.py`: 6 是帧完整性不合格, 8 是编码或混音失败. 按退出码写自动化判断时不必区分走的是哪条路线.
 
   自查命令是 `python scripts/assemble_core.py --frames temp/frames_proj --probe-only`, 它只跑这两道闸的前一道, 不做任何编码. 这两道闸的完整成因 (image2 解复用器读到坏帧会静默停止, 数文件个数拦不住) 见 `references/pitfalls.md` 第 60 条. 补坏帧用 `scene_module.py at <段>:<拍>` 定位后分段重渲, 再 `--redo N` 重编受影响批次
 - **源帧改过就必须重编受影响批次**: 视频里是旧帧而磁盘上是新帧时, PSNR 验收会假性崩掉 (实测 5% 错配帧把 57dB 拉到 37dB), 所以 `--redo N` 是保证验收有效性的必要手段, 不是便利功能

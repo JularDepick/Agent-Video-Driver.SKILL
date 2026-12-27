@@ -7,7 +7,7 @@
 1. 用户把音频放到工程 `audio/bgm.<mp3|wav|m4a>`, 并说明曲目名与来源
 2. 反推拍表: `python scripts/beats.py audio/bgm.mp3 --json temp/beats.json`
 3. 把实测 BPM 与首拍相位给用户看一遍确认; `beats.json` 的逐小节响度变化清单直接用于挑转折点
-4. 时长与曲目对不上时, 按小节剪接: `python scripts/loops.py audio/bgm.mp3` 找接缝, 再 `python scripts/cutmusic.py audio/bgm.mp3 temp/beats.json --bars 1-12 12-20 20-end -o audio/music-edit.wav`, 输出复测 `python scripts/beats.py audio/music-edit.wav --json temp/beats-edit.json`
+4. 时长与曲目对不上时, 按小节剪接: `python scripts/loops.py audio/bgm.mp3` 找接缝, 再 `python scripts/cut_music.py audio/bgm.mp3 temp/beats.json --bars 1-12 12-20 20-end -o audio/music-edit.wav`, 输出复测 `python scripts/beats.py audio/music-edit.wav --json temp/beats-edit.json`
 5. 用实测值重建工程参数或直接写进 `theme.py`: `--bpm` 取实测 BPM, `--dur` 取选定小节数乘小节秒数; 重新跑 `python scripts/timing.py script.md --bpm <实测 BPM> --bars <小节数> --anchor <屏号:小节号>`
 6. 合出最终 `audio/score.wav` 后导出包络并挑锚点: `python scripts/audio_env.py audio/score.wav --fps <帧率> --bpm <BPM> --anchors 6 --out temp/score_env.npz --md temp/qa/audio_bars.md`, 关键句 (版图剧变, 票数反转, 悬念收尾) 用 `--anchor` 钉在实测能量变化最大的小节
 

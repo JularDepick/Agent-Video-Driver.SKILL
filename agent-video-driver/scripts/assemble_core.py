@@ -38,7 +38,7 @@
 要重来必须显式加 --restart. --redo N 用来重做指定批次, 源帧改过时必须重编对应批次,
 否则视频里是旧帧, 磁盘上是新帧, PSNR 验收会假性崩掉.
 
-退出码 (与 assemble.ps1 一次编完路线共用同一套语义, 定义在 videoconf.py):
+退出码 (与 assemble.ps1 一次编完路线共用同一套语义, 定义在 video_conf.py):
         0 成功; 2 用法错误; 3 等待用户二次确认; 4 探测判定应拦截; 5 真峰不合格;
         6 帧完整性不合格 (残帧或帧数不足); 7 状态文件与本次配置不一致;
         8 编码或混音失败; 9 成片流信息不合格 (色彩标签或音画等长); 130 被中断 (断点已保留)
@@ -56,17 +56,17 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_NAME = "assemble_state.json"
 STATE_VERSION = 1
-# 帧名, 字节下限与容差取自 videoconf.py: canvas 落盘侧与两条编码路线必须同一份,
+# 帧名, 字节下限与容差取自 video_conf.py: canvas 落盘侧与两条编码路线必须同一份,
 # 改一处漏其余几处的症状是静默的 (ffmpeg 读到坏帧会静默停止而退出码仍是 0).
-# videoconf 只含常量与纯函数, 不引入依赖, 单独复制走本文件也能跑.
+# video_conf 只含常量与纯函数, 不引入依赖, 单独复制走本文件也能跑.
 sys.path.insert(0, HERE)
 try:
-    import videoconf
+    import video_conf
 except ImportError:      # pragma: no cover - 只有缺文件时才会走到
-    videoconf = None
-FRAME_PATTERN = videoconf.FRAME_PATTERN
-MIN_FRAME_BYTES = videoconf.MIN_FRAME_BYTES
-FRAME_TOLERANCE = videoconf.FRAME_TOLERANCE
+    video_conf = None
+FRAME_PATTERN = video_conf.FRAME_PATTERN
+MIN_FRAME_BYTES = video_conf.MIN_FRAME_BYTES
+FRAME_TOLERANCE = video_conf.FRAME_TOLERANCE
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -373,18 +373,18 @@ def encode_filter(cfg):
 
 
 def color_args():
-    """bt709 色彩标签与限幅范围; 定义在 videoconf.py, 与一次编完路线共用"""
-    return videoconf.color_args()
+    """bt709 色彩标签与限幅范围; 定义在 video_conf.py, 与一次编完路线共用"""
+    return video_conf.color_args()
 
 
 def gop_args(cfg, name):
-    """固定 GOP; 定义在 videoconf.py, 与一次编完路线共用"""
-    return videoconf.gop_args(cfg["fps"], name)
+    """固定 GOP; 定义在 video_conf.py, 与一次编完路线共用"""
+    return video_conf.gop_args(cfg["fps"], name)
 
 
 def encoder_args(encoder, preset, crf, fps):
-    """编码器参数映射; 定义在 videoconf.py, 与一次编完与基准路线共用"""
-    return videoconf.encoder_args(encoder, preset, crf, fps)
+    """编码器参数映射; 定义在 video_conf.py, 与一次编完与基准路线共用"""
+    return video_conf.encoder_args(encoder, preset, crf, fps)
 
 
 def encode_batch(cfg, lim, batch, seg_path, state, state_path):
@@ -620,11 +620,11 @@ def parse_args(argv):
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--crf", type=int, default=19)
     ap.add_argument("--noise", type=int, default=2, help="轻颗粒强度, 0 表示不加")
-    ap.add_argument("--lufs", type=float, default=videoconf.LUFS_TARGET,
-                    help="loudnorm 的目标点, 缺省取验收区间的中值 %s" % videoconf.LUFS_TARGET)
-    ap.add_argument("--audio-bitrate", type=int, default=videoconf.AUDIO_BITRATE_K, help="AAC 码率, 不要低于 384")
-    ap.add_argument("--true-peak-ceiling", type=float, default=videoconf.TRUE_PEAK_CEILING,
-                    help="成片真峰上限 dBTP, 超过判不合格 (缺省 %.1f)" % videoconf.TRUE_PEAK_CEILING)
+    ap.add_argument("--lufs", type=float, default=video_conf.LUFS_TARGET,
+                    help="loudnorm 的目标点, 缺省取验收区间的中值 %s" % video_conf.LUFS_TARGET)
+    ap.add_argument("--audio-bitrate", type=int, default=video_conf.AUDIO_BITRATE_K, help="AAC 码率, 不要低于 384")
+    ap.add_argument("--true-peak-ceiling", type=float, default=video_conf.TRUE_PEAK_CEILING,
+                    help="成片真峰上限 dBTP, 超过判不合格 (缺省 %.1f)" % video_conf.TRUE_PEAK_CEILING)
     ap.add_argument("--encoder", default="libx264", help="视频编码器, 例如 libx264 或 h264_nvenc")
     ap.add_argument("--threads", type=int, default=0, help="编码线程数, 0 表示取探测建议")
     ap.add_argument("--preset", default="", help="编码预设, 空表示取探测建议")
@@ -664,13 +664,13 @@ def main(argv=None):
         print("错误: 帧目录缺帧, 帧号 [0, %d) 有空洞, 共 %d 处: %s%s"
               % (total, len(miss), head, more))
         print("  中间缺帧会让对应批次编码中途失败; 补渲缺的帧, 或把完整帧目录放回来")
-        return videoconf.EXIT_USAGE
+        return video_conf.EXIT_USAGE
 
     # 帧数齐不等于帧可用: 被强杀的渲染进程会留下 0 字节 PNG, 而 ffmpeg 读到坏帧是静默停止的
     bad = broken_frames(a.frames, total, a.min_frame_bytes)
     if bad:
         report_broken(a.frames, bad, a.min_frame_bytes)
-        return videoconf.EXIT_FRAME_INTEGRITY
+        return video_conf.EXIT_FRAME_INTEGRITY
 
     report, _ = probe_limits(cfg)
     lim = resolve_limits(cfg, report)
@@ -681,7 +681,7 @@ def main(argv=None):
     if old is not None and state is None and not a.restart:
         print("状态文件与本次配置不一致, 不能直接续跑: %s" % state_path)
         print("  要么把参数改回上次的值, 要么加 --restart 全部重来")
-        return videoconf.EXIT_STATE_MISMATCH
+        return video_conf.EXIT_STATE_MISMATCH
     if state is not None:
         # 批次表自洽检查: 批次表是启动时按当时帧数算出的, 帧目录后来补齐或变动过的话
         # 旧表就与实际帧数对不上, 继续编会报"找不到序列"; 有差额就打印两个数字并要求重启
@@ -691,7 +691,7 @@ def main(argv=None):
             print("  批次表按 %d 帧算出, 帧目录现在是 %d 帧, 差 %+d 帧"
                   % (planned, cfg["total_frames"], cfg["total_frames"] - planned))
             print("  加 --restart 重算批次表; 只想重编某几批先 --restart 再 --redo")
-            return videoconf.EXIT_STATE_MISMATCH
+            return video_conf.EXIT_STATE_MISMATCH
     fresh = state is None
     if fresh:
         state = new_state(cfg)
@@ -717,12 +717,12 @@ def main(argv=None):
                 print("没有拿到确认, 已取消合成")
                 state["stage"] = "waiting"
                 write_state(state_path, state)
-                return videoconf.EXIT_WAIT_CONFIRM
+                return video_conf.EXIT_WAIT_CONFIRM
         else:
             print("正在等待用户二次确认, 拿到同意后加 --yes 重跑")
             state["stage"] = "waiting"
             write_state(state_path, state)
-            return videoconf.EXIT_WAIT_CONFIRM
+            return video_conf.EXIT_WAIT_CONFIRM
 
     if lim["blocked"] and not a.force:
         print("探测判定应拦截, 未给 --force, 已停止, 不做任何编码")
@@ -731,7 +731,7 @@ def main(argv=None):
         state["stage"] = "blocked"
         state["error"] = "; ".join(lim["reasons"])
         write_state(state_path, state)
-        return videoconf.EXIT_BLOCKED
+        return video_conf.EXIT_BLOCKED
 
     if set_priority(lim["priority"]):
         print("已把本进程优先级设为 %s, 子进程会继承" % lim["priority"])
@@ -791,7 +791,7 @@ def main(argv=None):
                 print("编码失败: 第 %02d 批 (帧 %d 到 %d), 退出码 %d"
                       % (b["index"], b["start"], b["end"], code))
                 print(tail[-1200:])
-                return videoconf.EXIT_ENCODE
+                return video_conf.EXIT_ENCODE
             # 退出码 0 不代表编满了: image2 解复用器遇到坏帧会静默停止, 编码器照样退出 0
             want = b["end"] - b["start"]
             if encoded != want:
@@ -806,7 +806,7 @@ def main(argv=None):
                       % (b["start"] + encoded))
                 print("  ffmpeg 的 image2 解复用器读到坏帧会静默停止, 但退出码仍是 0")
                 print("  处置: 按上面的帧号重渲该帧, 再回来 --redo %d 重编这一批" % b["index"])
-                return videoconf.EXIT_FRAME_INTEGRITY
+                return video_conf.EXIT_FRAME_INTEGRITY
             b["status"] = "done"
             b["frames_done"] = b["end"] - b["start"]
             b["bytes"] = os.path.getsize(b["seg"]) if os.path.exists(b["seg"]) else 0
@@ -828,7 +828,7 @@ def main(argv=None):
             write_state(state_path, state)
             print("拼接失败, 退出码 %d" % code)
             print(out[-1200:])
-            return videoconf.EXIT_ENCODE
+            return video_conf.EXIT_ENCODE
 
         # 拼接后的最终硬闸: 对整条视频流数一次 nb_read_frames, 与计划帧数对齐才允许进入混音
         # 逐批的 frame 计数只看编码器自报, 数拼接结果才能证明成片真的是计划帧数
@@ -843,7 +843,7 @@ def main(argv=None):
             print("错误: 拼接结果只有 %d 帧, 计划 %d 帧, 差 %d 帧"
                   % (got, want, want - got))
             print("  成片会是残片, 拒绝进入混音; 按上面的差量补渲缺的帧或重编对应批次")
-            return videoconf.EXIT_FRAME_INTEGRITY
+            return video_conf.EXIT_FRAME_INTEGRITY
         else:
             state["frames_verified"] = got
             print("[2/4] 帧完整性核对: 拼接结果 %d 帧, 计划 %d 帧, 一致" % (got, want))
@@ -861,7 +861,7 @@ def main(argv=None):
             write_state(state_path, state)
             print("混音失败, 退出码 %d" % code)
             print(out[-1200:])
-            return videoconf.EXIT_ENCODE
+            return video_conf.EXIT_ENCODE
 
         state["stage"] = "verify"
         state["note"] = "流信息, 真峰与 PSNR"
@@ -947,7 +947,7 @@ def main(argv=None):
               "验收完可以整个目录删掉" % cfg["seg_dir"])
         if peak_failed:
             print("完成但有不合格项: %s" % cfg["out"])
-            return videoconf.EXIT_TRUE_PEAK
+            return video_conf.EXIT_TRUE_PEAK
         if tag_failed or av_failed:
             why = []
             if tag_failed:
@@ -955,7 +955,7 @@ def main(argv=None):
             if av_failed:
                 why.append("音画不等长")
             print("成片流信息不合格 (%s): %s" % (", ".join(why), cfg["out"]))
-            return videoconf.EXIT_STREAM_INFO
+            return video_conf.EXIT_STREAM_INFO
         print("完成: %s" % cfg["out"])
         return 0
     except KeyboardInterrupt:

@@ -140,6 +140,8 @@ python scripts/assemble_progress.py --watch
 
 ## 目录结构
 
+文件名称规范化前后的完整映射见 [filename-mapping.md](./docs/filename-mapping.md)。
+
 仓库:
 
 ```
@@ -148,7 +150,7 @@ Agent-Video-Driver.SKILL/
 ├── site/                       # 项目站点, 说明见 site/README.md
 ├── agent-video-driver/         # 核心产物, 技能本体
 ├── audio-analyse-project/      # 音频分析工程合集, 见上方链接导读
-├── docs/                       # 版本文档与 how2new.template.md (新增预设规范)
+├── docs/                       # 版本文档, how2new.template.md (新增预设规范) 与 filename-mapping.md (文件名映射)
 ├── COPYRIGHT                   # 版权文件
 ├── LICENSE                     # 许可证文件
 ├── README.md                   # 中文 README

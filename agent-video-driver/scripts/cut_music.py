@@ -5,8 +5,8 @@
 画面段落数常常与用户给的音乐对不上, 直接硬切会在接缝处听到跳变. 先用
 scripts/loops.py 找出接得上的小节, 再用本脚本按小节号剪接.
 
-  python scripts/cutmusic.py music.mp3 temp/beats.json --bars 5-21 14-30 75-end -o audio/music-edit.wav
-  python scripts/cutmusic.py music.mp3 temp/beats.json --bars 1-8 1-8 1-8 --xfade 0.02 -o audio/loop.wav
+  python scripts/cut_music.py music.mp3 temp/beats.json --bars 5-21 14-30 75-end -o audio/music-edit.wav
+  python scripts/cut_music.py music.mp3 temp/beats.json --bars 1-8 1-8 1-8 --xfade 0.02 -o audio/loop.wav
 
 接缝做法 (这是本脚本与"直接拼接"的唯一区别):
 
@@ -31,7 +31,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-TMP_NAME = "cutmusic_tmp_%d.wav" % os.getpid()
+TMP_NAME = "cut_music_tmp_%d.wav" % os.getpid()
 
 
 def read_audio(path):

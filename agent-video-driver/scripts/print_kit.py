@@ -17,7 +17,7 @@ import math
 
 import numpy as np
 
-from imgnp import blur, min_filter, shift2, unit
+from img_np import blur, min_filter, shift2, unit
 
 # 四色 riso 油墨: 荧光系, 压在暖米纸上
 INK = {

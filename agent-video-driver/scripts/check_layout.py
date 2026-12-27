@@ -43,8 +43,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-# 字体路径表的唯一来源 (scripts/fontpaths.py), 与 canvas.FONT_PATH 共用同一份
-import fontpaths as _fontpaths
+# 字体路径表的唯一来源 (scripts/font_paths.py), 与 canvas.FONT_PATH 共用同一份
+import font_paths as _font_paths
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -52,8 +52,8 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-# 字体表与 canvas.FONT_PATH 同源, 定义在 fontpaths.py; 拿不到 canvas 时用这张兜底表
-FALLBACK_FONTS = dict(_fontpaths.DEFAULT_FONTS)
+# 字体表与 canvas.FONT_PATH 同源, 定义在 font_paths.py; 拿不到 canvas 时用这张兜底表
+FALLBACK_FONTS = dict(_font_paths.DEFAULT_FONTS)
 
 # 文字绘制调用的参数位置: 0 是位置元组, 1 是字符串, 2 是字号或目标宽度
 TEXT_CALLS = {

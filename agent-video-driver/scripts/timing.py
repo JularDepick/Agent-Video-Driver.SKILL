@@ -27,15 +27,15 @@
 
 小节播放表 (--bars 的第二种形式):
   一个整数就是音乐总小节数, 与从前完全一致; 写成 a / a-b / a-end, 或者一串这样的区间,
-  就是小节播放表, 解析规则与 scripts/cutmusic.py 的 parse_bars 对齐 (一律 1 基两端都含),
+  就是小节播放表, 解析规则与 scripts/cut_music.py 的 parse_bars 对齐 (一律 1 基两端都含),
   逗号与空格都作分隔, 顺序即播放顺序, 同一段可以重复出现表示重复播放:
     --bars "5-21,14-30,75-end"   三段依次播放, 末段播到原曲结尾
     --bars 5-21 14-30 75-end     与上面的写法等价 (本参数会吃掉紧随其后的空格分隔值,
                                  所以文案表路径要写在最前面)
-  同一份播放表既是 cutmusic.py 的输入也是排程的输入, 剪出来的音乐因此与排程逐小节对齐,
+  同一份播放表既是 cut_music.py 的输入也是排程的输入, 剪出来的音乐因此与排程逐小节对齐,
   剪过之后 --anchor 仍然指得回原曲: 给了播放表时 --anchor 的小节号是原曲小节号, 取它在
   播放表里的首次出现位置换算成视频小节, 找不到就停下报错并列出播放表覆盖的原曲区间
-  end 的两种解释: 给了 --source-bars N 就与 cutmusic.py 完全一致 (剪到原曲第 N 小节);
+  end 的两种解释: 给了 --source-bars N 就与 cut_music.py 完全一致 (剪到原曲第 N 小节);
   没给则当开放尾段, 长度由排程所需决定 (最少 1 小节), 开放尾段只能写在播放表最后一段
   边界: 起点大于终点 (倒序) 直接报错; 越界只有给了 --source-bars 才能校验; 区间之间重叠
   是允许的, 它表示同一段原曲被播两次, 不是错误; 单独一个整数一律按总小节数解释, 要表达
@@ -67,7 +67,7 @@ plan.json 新增字段 (既有字段一律保留且语义不变, 小节号 0 基
      平均每屏多出多少秒, 以及 增加屏数 / 用 --bars 缩短音乐 / 接受长停留 三条解决路径
   7 排不下时停下来报清缺口 (需要多少小节, 音乐只剩多少小节, 缺多少秒) 并给出三条解决路径:
     精简文案, 把总小节数调大, 回头剪音乐 (先用 scripts/loops.py 找可无缝重复或可剪掉的小节
-    区间, 再用 scripts/cutmusic.py 按播放表重剪), 第三条打印成可直接复制执行的命令
+    区间, 再用 scripts/cut_music.py 按播放表重剪), 第三条打印成可直接复制执行的命令
   8 打印播放表与锚点的换算结果 (视频小节对应哪一原曲小节, 锚点落在哪个视频小节), 排程所需
     与播放表总长的差额, 供 Agent 核对剪过的音乐与排程是否互指
 
@@ -146,7 +146,7 @@ def parse_pairs(items, flag):
 def parse_bars_spec(tokens):
     """拆 --bars 的原始参数, 逗号与空格都作分隔, 容许写成 a-b / a-end / a / 一个总小节数整数.
     返回 (总小节数, None) 或 (None, 规格列表); 规格元素是 (起, 止 或 None), 都是 1 基.
-    解析规则与 scripts/cutmusic.py 的 parse_bars 对齐 (两端都含), 只是在拿到源曲总小节数
+    解析规则与 scripts/cut_music.py 的 parse_bars 对齐 (两端都含), 只是在拿到源曲总小节数
     之前先不校验上界, end 也先留成 None. 完全没给 --bars 时返回 (None, None)"""
     if not tokens:
         return None, None
@@ -186,7 +186,7 @@ def parse_bars_spec(tokens):
 def build_play(specs, source_total):
     """把播放表规格归一化成片段列表, 返回 (片段列表, 固定总小节数, 开放尾段起点 或 None).
     片段元素是 (视频起 0 基, 原曲起 0 基, 长度 或 None). 给了源曲总小节数时 end 与
-    cutmusic.py 完全一致地解析成定长; 没给则当开放尾段 (长度由排程所需定), 只能写在最后一段"""
+    cut_music.py 完全一致地解析成定长; 没给则当开放尾段 (长度由排程所需定), 只能写在最后一段"""
     segs = []
     fixed = 0
     for k, (i, j) in enumerate(specs):
@@ -260,7 +260,7 @@ def music_cut_cmd(segs, music_bars, miss):
         parts = parts + ["<loops.py 报出的可重复区间>"]
     return ["     python scripts/beats.py audio/score.wav --json temp/beats.json --bpm <BPM>",
             "     python scripts/loops.py audio/score.wav temp/beats.json --len %d %d" % (miss, miss),
-            "     python scripts/cutmusic.py audio/score.wav temp/beats.json --bars \"%s\" -o audio/score-edit.wav"
+            "     python scripts/cut_music.py audio/score.wav temp/beats.json --bars \"%s\" -o audio/score-edit.wav"
             % ",".join(parts),
             "     原曲换成用户自备音乐就改上面的音频路径; 剪完对 audio/score-edit.wav 再跑一次",
             "     beats.py 复测拍表, 用新播放表重排本表"]
@@ -482,12 +482,12 @@ def main():
     ap.add_argument("script", help="文案表 markdown 路径")
     ap.add_argument("--bpm", type=float, default=100.0, help="配乐 BPM, 拍表唯一来源")
     ap.add_argument("--bars", nargs="+", default=None, metavar="N|RANGE",
-                    help="音乐总小节数写一个整数, 或者写与 cutmusic.py 同语法的小节播放表: "
+                    help="音乐总小节数写一个整数, 或者写与 cut_music.py 同语法的小节播放表: "
                          "a / a-b / a-end, 逗号与空格都作分隔, 顺序即播放顺序且可重复, "
                          "例如 \"5-21,14-30,75-end\"; 本参数会吃掉紧随其后的空格分隔值, "
                          "所以文案表路径要写在最前面. 不给就按内容所需定")
     ap.add_argument("--source-bars", dest="source_bars", type=int, default=None,
-                    help="原曲总小节数, 只用于把播放表里的 end 解析成定长 (与 cutmusic.py 一致) "
+                    help="原曲总小节数, 只用于把播放表里的 end 解析成定长 (与 cut_music.py 一致) "
                          "并校验越界; 不给时 end 是开放尾段, 长度由排程所需决定")
     ap.add_argument("--meter", type=int, default=4, help="每小节拍数")
     ap.add_argument("--anchor", action="append", default=None,

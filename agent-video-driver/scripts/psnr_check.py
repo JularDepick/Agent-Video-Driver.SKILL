@@ -26,18 +26,18 @@ import re
 import shutil
 import subprocess
 import sys
-# 帧名与编码参数取自共享定义 (scripts/videoconf.py), 不在本文件另写一份
+# 帧名与编码参数取自共享定义 (scripts/video_conf.py), 不在本文件另写一份
 
-# 把本文件所在目录挂进 sys.path: 共享模块 (videoconf / fontpaths) 必须能找到,
+# 把本文件所在目录挂进 sys.path: 共享模块 (video_conf / font_paths) 必须能找到,
 # 而本脚本可能以任意工作目录被调用 (工程根, 或 bench 的输出目录)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import videoconf as _videoconf
+import video_conf as _video_conf
 
 
 # 帧名取自共享定义, 不在这里写第二份
-FRAME_PATTERN = _videoconf.FRAME_PATTERN
+FRAME_PATTERN = _video_conf.FRAME_PATTERN
 PSNR_FLOOR = 45.0
 
 

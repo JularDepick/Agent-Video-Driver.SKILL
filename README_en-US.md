@@ -140,6 +140,8 @@ Install the agent-video-driver skill from https://github.com/JularDepick/Agent-V
 
 ## Repository layout
 
+See [filename-mapping.md](./docs/filename-mapping.md) for the filename normalization map.
+
 Repository:
 
 ```
@@ -148,7 +150,7 @@ Agent-Video-Driver.SKILL/
 ├── site/                       # Project site, see site/README.md
 ├── agent-video-driver/         # Core artifact, the skill bundle
 ├── audio-analyse-project/      # Audio analysis projects, see links above
-├── docs/                       # Version docs and how2new.template.md (how to add a preset)
+├── docs/                       # Version docs, how2new.template.md (how to add a preset), filename-mapping.md (filename map)
 ├── COPYRIGHT                   # Copyright file
 ├── LICENSE                     # License file
 ├── README.md                   # Chinese README

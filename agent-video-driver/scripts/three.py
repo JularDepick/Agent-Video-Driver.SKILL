@@ -20,13 +20,13 @@ numpy 擅长的形状:
 与画布引擎的接法: cov 与 lum 的尺寸就是画布像素网格 (W * SS, H * SS),
 交给 canvas.C 的 cloud() 合成, 折线交给 engrave(). 这两步不受 2D 镜头 cam() 影响.
 
-邻域滤波与箱式模糊从 scripts/imgnp.py 取, 与印刷原语共用同一套实现.
+邻域滤波与箱式模糊从 scripts/img_np.py 取, 与印刷原语共用同一套实现.
 """
 import math
 
 import numpy as np
 
-from imgnp import box_blur, min_filter
+from img_np import box_blur, min_filter
 
 # 曲面法线用中心差分求, 微小量取 8e-4: 太大法线会糊, 太小会被浮点噪声放大
 _E = 8e-4

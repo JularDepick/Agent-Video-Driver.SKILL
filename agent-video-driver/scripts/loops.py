@@ -3,7 +3,7 @@
 找音乐接缝: 比较各小节的频谱, 列出可以无缝重复或剪掉的小节区间
 
 用户自备音乐时, 画面段落数往往与音乐的段落结构对不上. 直接硬切会在接缝处听到
-音色跳变, 所以先用频谱相似度找出"接得上"的小节, 再交给 scripts/cutmusic.py 剪.
+音色跳变, 所以先用频谱相似度找出"接得上"的小节, 再交给 scripts/cut_music.py 剪.
 
   python scripts/loops.py music.mp3 temp/beats.json
   python scripts/loops.py music.mp3 temp/beats.json --len 8 14

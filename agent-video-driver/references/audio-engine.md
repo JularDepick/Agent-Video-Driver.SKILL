@@ -140,7 +140,7 @@ python scripts/beats.py audio/score.wav --bpm 100 --json temp/beats.json
 ```
 python scripts/beats.py music.mp3 --json temp/beats.json            # 反推拍表
 python scripts/loops.py music.mp3 temp/beats.json --len 8 14        # 找可无缝重复或剪掉的小节
-python scripts/cutmusic.py music.mp3 temp/beats.json --bars 5-21 14-30 75-end -o audio/music-edit.wav
+python scripts/cut_music.py music.mp3 temp/beats.json --bars 5-21 14-30 75-end -o audio/music-edit.wav
 python scripts/beats.py audio/music-edit.wav --json temp/beats-edit.json   # 复测, 判据与源一致
 ```
 
@@ -151,7 +151,7 @@ python scripts/beats.py audio/music-edit.wav --json temp/beats-edit.json   # 复
 | 可重复区间 | 第 i 小节与第 i+L 小节相似, 于是第 i 到 i+L-1 小节可整段重复 | 相似度不低于 0.99 通常听不出接缝 |
 | 可剪接点 | 第 i 与第 j 小节相似, 于是剪掉第 i 到 j-1 小节之后接得上 | 同上 |
 
-`cutmusic.py` 的接缝做法与"直接拼接"的区别: 输出总长等于各段长度之和, 所以小节线落在精确的累加位置上, 拍网格不被破坏; 每个接缝处取源音乐里**紧接在下一段之前**的那一小段素材, 用等功率交叉淡化混进上一段的末尾. 于是接缝两侧在源文件里本来就相邻, 听不出剪过, 而下一段的第一个采样仍然落在原来的小节线上.
+`cut_music.py` 的接缝做法与"直接拼接"的区别: 输出总长等于各段长度之和, 所以小节线落在精确的累加位置上, 拍网格不被破坏; 每个接缝处取源音乐里**紧接在下一段之前**的那一小段素材, 用等功率交叉淡化混进上一段的末尾. 于是接缝两侧在源文件里本来就相邻, 听不出剪过, 而下一段的第一个采样仍然落在原来的小节线上.
 
 - 交叉淡化缺省 20ms; 给 0 就是直接对接, 会听到 click
 - 剪完必须复测: 测出的 BPM 与首拍相位要与源音乐一致(1 BPM 与 40ms 内), 小节数等于各段小节数之和

@@ -5,9 +5,9 @@
 字符图能核对构图, 总览图能核对屏序, 但两者都看不出运动. GIF 能把入场顺序, 错帧与
 转场节奏一次看完, 是给用户过风格确认时最省事的形式.
 
-  python scripts/gifpreview.py temp/frames_proj -o temp/preview.gif
-  python scripts/gifpreview.py temp/frames_proj --from 0 --to 300 --every 5
-  python scripts/gifpreview.py temp/frames_proj --from 900 --to 1200 --every 3 --fps 15
+  python scripts/gif_preview.py temp/frames_proj -o temp/preview.gif
+  python scripts/gif_preview.py temp/frames_proj --from 0 --to 300 --every 5
+  python scripts/gif_preview.py temp/frames_proj --from 900 --to 1200 --every 3 --fps 15
 
 限制与纪律:
   GIF 无声音, 只有 256 色, 只用于看运动, 不能替代用户过目成片
@@ -18,20 +18,20 @@ import os
 import sys
 
 from PIL import Image
-# 帧名与编码参数取自共享定义 (scripts/videoconf.py), 不在本文件另写一份
+# 帧名与编码参数取自共享定义 (scripts/video_conf.py), 不在本文件另写一份
 
-# 把本文件所在目录挂进 sys.path: 共享模块 (videoconf / fontpaths) 必须能找到,
+# 把本文件所在目录挂进 sys.path: 共享模块 (video_conf / font_paths) 必须能找到,
 # 而本脚本可能以任意工作目录被调用 (工程根, 或 bench 的输出目录)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import videoconf as _videoconf
+import video_conf as _video_conf
 
 
 MAX_FRAMES = 120
 # 与 canvas.FRAME_PATTERN 保持一致; 不 import canvas, 单独复制走也能跑
 # 帧名取自共享定义, 不在这里写第二份
-FRAME_PATTERN = _videoconf.FRAME_PATTERN
+FRAME_PATTERN = _video_conf.FRAME_PATTERN
 
 
 def frame_paths(frames, frm, to, every):
