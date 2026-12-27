@@ -149,7 +149,9 @@ def main():
     hw = [("h264_nvenc", "NVIDIA NVENC"), ("hevc_nvenc", "NVIDIA NVENC"),
           ("av1_nvenc", "NVIDIA NVENC"), ("h264_qsv", "Intel Quick Sync"),
           ("h264_amf", "AMD AMF"), ("h264_vaapi", "VAAPI")]
-    hw_found = [(name, vendor) for name, vendor in hw if name in out]
+    # 编码器名单只对 -encoders 输出匹配; ffmpeg/ffprobe 缺失时 enc_out 是探测失败的说明串,
+    # 不会命中任何硬件编码器, 这里不引用版本输出 out, 避免必需 exe 缺失时变量未绑定
+    hw_found = [(name, vendor) for name, vendor in hw if name in enc_out]
     if hw_found:
         print("%s 可用硬件编码器 %s" % (OK, ", ".join("%s (%s)" % (n, v) for n, v in hw_found)))
         print("    结论: 可以走 GPU 路线, 但换编码器不等于给同一个编码器加开关:")

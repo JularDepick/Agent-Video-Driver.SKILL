@@ -286,7 +286,7 @@ def main(argv=None):
         print(p, "mean=%.1f p99=%.0f bright=%.3f dark=%.3f%s%s"
               % (s["mean"], s["p99"], s["bright_frac"], s["dark_frac"],
                  "  ink" if a.ink else "", "  edge" if a.edge else ""))
-        txt, _ = preview(p, ink=a.ink, edge=a.edge)
+        txt, _ = preview_array(rgb(p), ink=a.ink, edge=a.edge)
         print(txt)
     return 2 if missing else 0
 

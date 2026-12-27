@@ -2,7 +2,7 @@
 """
 文案到拍表排程器: 把一屏一句的文案排到音乐拍网格上
 
-  python scripts/timing.py script.md --bpm 112.89 --bars 75 --anchor 8:21 --json temp/plan.json --md temp/plan.md
+  python scripts/timing.py script.md --bpm 112.91 --bars 75 --anchor 8:21 --json temp/plan.json --md temp/plan.md
   python scripts/timing.py script.md --bpm 100 --bars "5-21,14-30,75-end" --anchor 8:21 --source-bars 96
   python scripts/timing.py script.md --bpm 120 --meter 4 --fix 6:5 --fix 11:3
 

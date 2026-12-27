@@ -189,6 +189,63 @@ def true_peak_db(st, os=4, block=1 << 16, pad=64):
     return 20.0 * math.log10(max(peak, 1e-12))
 
 
+def _kweight(st, sr=None):
+    """BS.1770 K 加权: 高架预滤波加 RLB 高频, 频域按二阶节传递函数逐声道相乘"""
+    sr = sr or SR
+    x = np.atleast_2d(np.asarray(st, dtype=np.float64))
+    n = x.shape[-1]
+    nfft = 1 << max(1, (n - 1).bit_length())
+    freqs = np.fft.rfftfreq(nfft, 1.0 / sr)
+    z = np.exp(-2j * math.pi * freqs / sr)
+
+    f0 = 1681.974450955533
+    g = 3.999843853973347
+    q = 0.7071752369554196
+    k = math.tan(math.pi * f0 / sr)
+    vh = 10.0 ** (g / 20.0)
+    vb = vh ** 0.4996667741545416
+    a0 = 1.0 + k / q + k * k
+    b0 = (vh + vb * k / q + k * k) / a0
+    b1 = 2.0 * (k * k - vh) / a0
+    b2 = (vh - vb * k / q + k * k) / a0
+    a1 = 2.0 * (k * k - 1.0) / a0
+    a2 = (1.0 - k / q + k * k) / a0
+    h = (b0 + b1 * z + b2 * z * z) / (1.0 + a1 * z + a2 * z * z)
+
+    f0 = 38.13547087602444
+    q = 0.5003270373238773
+    k = math.tan(math.pi * f0 / sr)
+    a1 = 2.0 * (k * k - 1.0) / (1.0 + k / q + k * k)
+    a2 = (1.0 - k / q + k * k) / (1.0 + k / q + k * k)
+    h = h * (1.0 - 2.0 * z + z * z) / (1.0 + a1 * z + a2 * z * z)
+
+    out = np.empty_like(x)
+    for i in range(x.shape[0]):
+        out[i] = np.fft.irfft(np.fft.rfft(x[i], nfft) * h, nfft)[:n]
+    return out
+
+
+def integrated_lufs(st, sr=None):
+    """ITU-R BS.1770-4 集成响度 (LUFS): 400ms 块 75% 重叠, 绝对 -70 与相对 -10 LU 门限"""
+    sr = sr or SR
+    y = _kweight(st, sr)
+    n = y.shape[-1]
+    bs = min(n, int(round(0.4 * sr)))
+    hop = max(1, int(round(0.1 * sr)))
+    cs = np.concatenate((np.zeros((y.shape[0], 1)), np.cumsum(y * y, axis=1)), axis=1)
+    starts = np.arange(0, n - bs + 1, hop)
+    ms = np.sum(cs[:, starts + bs] - cs[:, starts], axis=0) / float(bs)
+    lj = -0.691 + 10.0 * np.log10(np.maximum(ms, 1e-30))
+    keep = lj > -70.0
+    if not np.any(keep):
+        return float("-inf")
+    rel = -0.691 + 10.0 * math.log10(float(np.mean(ms[keep]))) - 10.0
+    keep2 = lj > rel
+    if not np.any(keep2):
+        return float("-inf")
+    return float(-0.691 + 10.0 * math.log10(float(np.mean(ms[keep2]))))
+
+
 def soft_clip(x, ceil=0.95):
     """
     软限幅: 小信号保持单位增益, 逼近 ceil 时按 tanh 曲线压缩
@@ -327,7 +384,8 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
                 cut1=3000, cut1_amt=0.45, cut2=6000, cut2_amt=0.35,
                 lpf=4600, lpf_order=3, hpf=32,
                 ceil=0.95, clip_ceil=None, true_peak=-1.0, os=4,
-                do_normalize=True, pre_gain=1.0):
+                do_normalize=True, pre_gain=1.0,
+                target_lufs=-15.0, lufs_tol=0.15):
     """
     暖调母带链, 顺序固定, 不要调换:
 
@@ -336,6 +394,7 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
       3 首尾淡入淡出
       4 归一化: 必须排在淡入淡出之后, 否则开头的瞬态会顶掉整首的天花板
       5 过采样真峰压制: 编码器看的是采样之间的峰, 不是采样点
+      6 集成响度校准: 按 BS.1770 把整首拉到 target_lufs, 超真峰时再压一遍限幅器
 
     软限幅的膝盖不能压在最终目标电平上. 若把它设成 ceil 本身, 等于把整个混音
     按 0.95 硬削, 鼓点瞬态被压平, 拍点峰值比会掉到 1.0 附近, 卡点全毁;
@@ -359,6 +418,7 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
     y = soft_clip(y, clip_at)
     y = fade_edges(y, dur=dur, fade_in=fade_in, fade_out=fade_out, curve=fade_curve)
     y = y * pre_gain
+    lufs = None
     if do_normalize:
         y = normalize(y, ceil)
         y, tp = true_peak_limit(y, true_peak, os)
@@ -366,6 +426,18 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
         # 分段路线不各自归一化: 各段共用整片增益, 只做天花板削波保护, 避免段界电平阶跃
         y = np.clip(y, -ceil, ceil)
         tp = true_peak_db(y, os)
+    if do_normalize and target_lufs is not None:
+        for _ in range(3):
+            lufs = integrated_lufs(y)
+            if not math.isfinite(lufs):
+                break
+            delta = target_lufs - lufs
+            if abs(delta) <= lufs_tol:
+                break
+            y = y * (10.0 ** (delta / 20.0))
+            tp = true_peak_db(y, os)
+            if tp > true_peak:
+                y, tp = true_peak_limit(y, true_peak, os)
     if not two_d:
         y = y[0]
     report = {
@@ -375,6 +447,7 @@ def warm_master(st, dur=None, fade_in=1.0, fade_out=2.4, fade_curve=1.3,
         "peak_db": round(peak_db(y), 2),
         "true_peak_db": round(tp, 2),
         "true_peak_ok": bool(tp <= true_peak + 1e-6),
+        "lufs": round(lufs, 1) if lufs is not None and math.isfinite(lufs) else None,
     }
     return y, report
 

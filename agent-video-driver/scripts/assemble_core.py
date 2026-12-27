@@ -216,8 +216,9 @@ def probe_av_durations(path):
     """
     分离读出视频流与音频流的时长, 音画等长只能在成片上核
 
-    混音时已经带了 -shortest, 但容器的流时长会各自取整到自己的时间基, 所以判据留一帧
-    容差. 平台上出现黑尾或静音尾的根因就是音轨比视频长, 而在中间产物上看不出来
+    混音时按计划帧数显式裁齐 (apad/atrim 加 -t), 容器流时长仍会各自取整到自己的
+    时间基, 所以判据留一帧容差. 平台上出现黑尾或静音尾的根因就是音轨比视频长, 而
+    在中间产物上看不出来
     """
     def one(sel):
         code, out = run([FFPROBE, "-v", "error", "-select_streams", sel,
@@ -515,7 +516,14 @@ def measure_true_peak(path):
 
 
 def mix_and_normalize(cfg, lim, state, state_path):
-    """音频整条一次处理: 单遍 loudnorm, 或 --exact-loudness 的量测加补偿加限幅闭环"""
+    """音频整条一次处理: 单遍 loudnorm, 或 --exact-loudness 的量测加补偿加限幅闭环
+
+    成片时长按计划帧数显式裁齐, 不用 -shortest: 极短片子下 -shortest 会把 copy
+    的视频流截成首帧, 而 -t 加 apad/atrim 让音画都严格等于视频时长
+    """
+    dur_s = cfg["total_frames"] / float(cfg["fps"])
+    trim = ",apad,atrim=0:%.6f" % dur_s
+    limit_s = "%.6f" % dur_s
     if cfg["exact_loudness"]:
         state["note"] = "精确响度: 量测待混音频"
         write_state(state_path, state)
@@ -535,25 +543,25 @@ def mix_and_normalize(cfg, lim, state, state_path):
               % (i0, gain, lim_level))
         if abs(gain) > 12:
             print("      注意: 补偿量超过 12dB, 限幅器会明显介入, 建议先修配乐电平")
-        af = "volume=%.2fdB,alimiter=limit=%s:level=false" % (gain, lim_level)
+        af = "volume=%.2fdB,alimiter=limit=%s:level=false%s" % (gain, lim_level, trim)
         code, out = run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
                          "-filter_threads", str(lim["threads"]),
                          "-i", cfg["video_only"], "-i", cfg["audio"],
                          "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", af,
                          "-ar", "48000", "-c:a", "aac", "-b:a", "%dk" % cfg["audio_bitrate"],
                          "-threads", str(lim["threads"]),
-                         "-movflags", "+faststart", "-shortest", cfg["out"]], timeout=MIX_TIMEOUT)
+                         "-movflags", "+faststart", "-t", limit_s, cfg["out"]], timeout=MIX_TIMEOUT)
         if os.path.exists(mix_audio):
             os.remove(mix_audio)
         return code, out
-    af = "loudnorm=I=%s:TP=-1.5:LRA=11" % cfg["lufs"]
+    af = "loudnorm=I=%s:TP=-1.5:LRA=11%s" % (cfg["lufs"], trim)
     return run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
                 "-filter_threads", str(lim["threads"]),
                 "-i", cfg["video_only"], "-i", cfg["audio"],
                 "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", af,
                 "-ar", "48000", "-c:a", "aac", "-b:a", "%dk" % cfg["audio_bitrate"],
                 "-threads", str(lim["threads"]),
-                "-movflags", "+faststart", "-shortest", cfg["out"]], timeout=MIX_TIMEOUT)
+                "-movflags", "+faststart", "-t", limit_s, cfg["out"]], timeout=MIX_TIMEOUT)
 
 
 def psnr_against_frames(cfg):
@@ -948,16 +956,16 @@ def main(argv=None):
         elif abs(vdur - adur) > 1.0 / cfg["fps"]:
             print("音画不等长: 视频流 %.3fs, 音频流 %.3fs, 差 %.3fs (容差 %.3fs)"
                   % (vdur, adur, abs(vdur - adur), 1.0 / cfg["fps"]))
-            print("  处置: 平台侧会表现为黑尾或静音尾, 检查混音步的 -shortest 与音轨实际长度")
+            print("  处置: 平台侧会表现为黑尾或静音尾, 检查混音步的裁齐方式 (apad/atrim 加 -t) 与音轨实际长度")
             av_failed = True
         else:
             print("音画等长: 视频流 %.3fs, 音频流 %.3fs" % (vdur, adur))
 
+        psnr_failed = False
         if not cfg["skip_quality_check"]:
             print("[质检] 编码前后 PSNR (下限 %.1f dB, 达到为视觉无损)" % video_conf.PSNR_MIN_DB)
             v = psnr_against_frames(cfg)
             state["psnr"] = v
-            psnr_failed = False
             if v is None:
                 print("警告: 没量到 PSNR, 质检未完成")
             else:

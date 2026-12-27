@@ -65,6 +65,9 @@ def _usage(msg):
 
 def _parse_args(argv):
     """前 5 个位置参数保持旧口径, 其后接选项; 选项名与 orchestra.py 逐字对齐"""
+    if "-h" in argv or "--help" in argv:
+        print(__doc__)
+        raise SystemExit(0)
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("dur", nargs="?", type=float, default=108.0)
     ap.add_argument("bpm", nargs="?", type=float, default=100.0)

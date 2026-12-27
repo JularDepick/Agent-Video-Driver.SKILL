@@ -41,6 +41,7 @@
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 from collections import namedtuple
@@ -59,6 +60,9 @@ def _usage(msg):
 
 def _parse_args(argv):
     """前 5 个位置参数保持旧口径, 其后接选项; 兼容直接运行与被 import"""
+    if "-h" in argv or "--help" in argv:
+        print(__doc__)
+        raise SystemExit(0)
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("dur", nargs="?", type=float, default=108.0)
     ap.add_argument("bpm", nargs="?", type=float, default=100.0)
@@ -610,6 +614,24 @@ def render_chunked():
         if code != 0:
             print("ffmpeg 拼接失败, 分段保留在 %s" % tmpdir)
             raise SystemExit(code)
+        lufs = _ffmpeg_lufs(out_path)
+        if lufs is None:
+            print("提示: 分段成片响度没量到, 跳过整体响度校准")
+        else:
+            delta = -15.0 - lufs
+            if abs(delta) > 0.15:
+                tmp_out = out_path + ".lufs.wav"
+                if delta > 0:
+                    af = "volume=%.2fdB,alimiter=limit=0.8913:level=false" % delta
+                else:
+                    af = "volume=%.2fdB" % delta
+                rc = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out_path,
+                                     "-af", af, "-c:a", "pcm_s16le", tmp_out]).returncode
+                if rc == 0:
+                    os.replace(tmp_out, out_path)
+                    print("  分段拼接后整体响度 %.1f LUFS -> 校准 %+.2f dB" % (lufs, delta))
+                else:
+                    print("  提示: 分段拼接后整体响度校准失败, 保留原电平 %.1f LUFS" % lufs)
         print("wrote", out_path, "(%d 段拼接, 段临时目录 %s)" % (len(parts), tmpdir))
     finally:
         if os.path.isdir(tmpdir):
@@ -778,6 +800,10 @@ def render_raw(seg_a, seg_b):
     air_r = reverb(air_b, ir, 0.55)
     low_r = reverb(low_b, ir, 0.10)
     perc_r = reverb(perc_b, ir, 0.22)
+    # 混响湿声长度为干声加 IR 减一, 空气层也要补到同一长度, 否则左右总线广播报错
+    wet_n = len(strings_r)
+    if len(air_noise) < wet_n:
+        air_noise = np.concatenate([air_noise, np.zeros(wet_n - len(air_noise))])
 
     # 声场: 弦乐宽, 主奏居中偏右, 对位居左
     def spread(x, d):
@@ -801,6 +827,18 @@ def render_raw(seg_a, seg_b):
     # 时间常数必须远大于打击瞬态, 否则压缩器会把拍点压平, 卡点全毁
     st = bus_compress(st, thr=0.22, power=0.50, tau=0.45)
     return st
+
+
+def _ffmpeg_lufs(path):
+    """分段拼接后的整片集成响度, 用 ffmpeg ebur128 量, 不整段读入内存"""
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path,
+                        "-af", "ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0:
+        return None
+    tail = (p.stderr or "").split("Summary:")[-1]
+    m = re.search(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", tail)
+    return float(m.group(1)) if m else None
 
 
 def master_segment(st, seg_a, seg_b, normalize=True, gain=1.0):

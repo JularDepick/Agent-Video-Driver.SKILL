@@ -3,7 +3,7 @@
 音频包络导出与取用: 把配乐的实际能量曲线落成按帧索引的文件, 供画面按帧取用
 
   python scripts/audio_env.py audio/score.wav --fps 30 --out temp/score_env.npz
-  python scripts/audio_env.py audio/score.wav --fps 30 --bpm 112.89 --bars 75 --anchors 6 --md temp/qa/audio_bars.md
+  python scripts/audio_env.py audio/score.wav --fps 30 --bpm 112.91 --meter 4 --anchors 6 --md temp/qa/audio_bars.md
 
 两个用途:
 

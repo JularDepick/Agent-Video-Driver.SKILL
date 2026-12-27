@@ -460,8 +460,16 @@ def main():
         # 预设分支不再静默吞掉 --style/--tone/--seed: 给了就交给 style_lottery 落到工程
         if a.style or a.tone or a.seed is not None:
             write_style(project, a.style, a.seed, a.tone)
+    elif a.style:
+        # 通用路线: 只有用户点名了牌面才在起工程时落 STYLE.md; 否则风格留给阶段 3
+        # 三候选确认门, 起工程不提前锁定
+        seed = write_style(project, a.style, a.seed, a.tone)
     else:
-        write_style(project, a.style, a.seed, a.tone)
+        # 阶段 3 抽签要可复现: 这里生成种子并提示, 不落 STYLE.md, 避免新 Agent 把
+        # 起工程阶段的暂定牌当成用户已选定的风格
+        seed = random.randrange(1, 100000000)
+        print("抽签种子: %s (阶段 3 取三张候选时加 --seed %s 复现; 起工程不锁定风格)"
+              % (seed, seed))
 
     print("-" * 62)
     print("工程已建好: %s" % project)

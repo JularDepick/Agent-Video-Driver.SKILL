@@ -104,7 +104,11 @@ def ebur128(path, t_from, t_to):
 
 
 def decode_levels(path, t_from, t_to):
-    """f32le 解码为单声道浮点样本, 扫削波与峰值; 返回 (dict, 错误)"""
+    """f32le 按原声道解码, 逐样本扫削波与峰值; 返回 (dict, 错误)
+
+    不要用 -ac 1 混成单声道再扫: 立体声相加会把 0.89 的两声道叠成 1.22,
+    凭空造出削波样本; 削波必须按原始声道的解码结果判
+    """
     exe = shutil.which("ffmpeg")
     if not exe:
         return None, "PATH 里找不到 ffmpeg"
@@ -113,7 +117,7 @@ def decode_levels(path, t_from, t_to):
         cmd += ["-ss", str(t_from)]
     if t_to is not None:
         cmd += ["-to", str(t_to)]
-    cmd += ["-f", "f32le", "-ac", "1", "-"]
+    cmd += ["-f", "f32le", "-"]
     code, raw, err = _run_raw(cmd)
     if code != 0:
         return None, err.strip()[:200] or "解码失败"
