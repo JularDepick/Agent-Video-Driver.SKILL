@@ -6,7 +6,7 @@
 [![Copyright](https://img.shields.io/badge/Copyright-JularDepick-0066AA)](./COPYRIGHT)
 [![License](https://img.shields.io/badge/License-Apache--2.0-yellow)](./LICENSE)
 
-[English] |
+[English](./README_en-US.md) |
 [简体中文](./README.md)
 
 </div>
@@ -62,7 +62,7 @@ This 108-second explainer was made from scratch by the skill: the picture is com
 
 Each stage lands an inspectable artifact before the next one starts. The first three stages involve the user, either step by step, in a single confirmation pass, or hands-off (with every fork and its reason recorded in the storyboard).
 
-The delivery checkpoints are never skipped: coverage and structure are chosen by the user first; three visibly different look candidates are each rendered on the same content with a topic-bound recommendation for the user to pick; the palette is decided by the user (pick from three to five hue directions, or give a primary colour); two or three eight-second score auditions pick the instrument palette; the chosen direction is then rendered as two sample images with hex values (a title card plus a typical demo screen) for the user to sign off; and a roughly ten-second opening preview with its audio track is handed over by path before the full render. Every checkpoint delivers the artifact before asking anything; a still frame cannot stand in for rhythm and transitions.
+The delivery checkpoints are never skipped: coverage and structure are chosen by the user first; three visibly different look candidates are each given one sample image of the same content with a topic-bound recommendation for the user to pick; the palette is decided by the user (pick from three to five hue directions, or give a primary colour); two or three eight-second score auditions pick the instrument palette; and a roughly ten-second opening preview with its audio track is handed over by path before the full render. Every checkpoint delivers the artifact before asking anything; a still frame cannot stand in for rhythm and transitions.
 
 ## Quick start
 

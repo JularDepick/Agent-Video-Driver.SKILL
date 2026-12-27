@@ -44,6 +44,7 @@ templates/<id>/
 │   ├── style-and-score.md
 │   ├── screen-script.md
 │   └── storyboard.md
+├── bgm/             可选, 预设自带默认 BGM 音频 (必须随模板作为默认配乐使用)
 └── scripts/         可选, 预设专属脚本 (不得与通用 scripts/ 同名)
 ```
 
@@ -53,9 +54,9 @@ templates/<id>/
 ## 三, 七步接入
 
 1. 复制骨架: 把 `templates/preset-skeleton/` 整个复制成 `templates/<id>/`, 骨架目录是保留名, 发现时会被跳过
-2. 填 `preset.md`: frontmatter 必填 `id`, `name`, `tagline`, `triggers`; 常用可选字段 `aspect`, `fps`, `bpm`, `dur`, `style`, `audio`. 正文写清适用与不适用, 默认值, 与通用流程的差异, 覆盖件清单, 能力边界
+2. 填 `preset.md`: frontmatter 必填 `id`, `name`, `tagline`, `triggers`; 常用可选字段 `aspect`, `fps`, `bpm`, `dur`, `style`, `audio`, `bgm` (有 `bgm/` 目录时必填, 指向预设内音频). 正文写清适用与不适用, 默认值, 与通用流程的差异, 覆盖件清单, 能力边界
 3. 写 `genre.md`: 体裁识别, 时间结构表, 写作规则, 画面语法, 合规与边界, 系列复用方式
-4. 写 `audio.md`: 内置引擎配方或用户自备 BGM 路线; 涉及版权音频只写路线, 不打包音频, 不提供下载
+4. 写 `audio.md`: 预设自带 BGM 的路径, 实测拍表命令, 选段/剪接命令与默认时长; 未带 BGM 时写内置引擎配方或用户自备路线. 使用模板时用户未明确要求额外音频, 必须直接使用自带 BGM, 不得退回程序化合成
 5. 按需落覆盖件:
    - `theme.py`: 从 `preset-skeleton/theme.py` 改色板与字号, 保留全部锚点行
    - `scene_module.py`: 从 `templates/scene_module.py` 派生, 保留锚点行与 `SCENES`
@@ -85,7 +86,7 @@ templates/<id>/
 - `triggers` 用英文逗号或中文逗号分隔, 至少一个; 触发词要具体, 避免 "视频", "制作" 这类泛词
 - 预设 `prompts/` 只能放 `brief.md`, `requirements.md`, `coverage.md`, `style-and-score.md`, `screen-script.md`, `storyboard.md`; 其他文件放预设根目录
 - 预设 `scripts/*.py` 文件名不得与 `agent-video-driver/scripts/` 下任何通用脚本同名; 需要复用通用脚本时在预设文档里写命令, 不复制通用脚本
-- `preset.md` 的 `aspect` 只接受 `16:9`, `9:16`, `1:1`; `fps`, `bpm`, `dur` 必须为正数
+- `preset.md` 的 `aspect` 只接受 `16:9`, `9:16`, `1:1`; `fps`, `bpm`, `dur` 必须为正数; `bgm` 必须指向预设目录内存在的音频文件, 有 `bgm/` 音频时必须声明
 - 预设不豁免任何通用验收底线: 响度, 真峰, 段落落小节线, 静态段不超 2 秒, 字形体检等一律照旧
 
 ## 五, 验收清单
@@ -104,10 +105,10 @@ python scene_module.py at 1:1.5
 ```
 
 - `--check` 输出 `[PASS] <id>` 且退出码为 0; `--list` 里默认值, 画幅与触发词正确
-- 冒烟工程里 `PRESET.md`, `genre.md`, 预设覆盖件与 `audio.md` 等随包文档齐全; `theme.py` 写入了预设的 BPM 与画幅
+- 冒烟工程里 `PRESET.md`, `genre.md`, 预设覆盖件与 `audio.md` 等随包文档齐全; `theme.py` 写入了预设的 BPM 与画幅; 预设声明 `bgm` 时 `audio/bgm/<文件名>` 已自动复制且与模板源文件逐字节一致
 - `segments` 段数与 `SCENES` 个数一致; `at` 渲染不报错, 画面留白, 标题不越界, 文字不压字
 - 有 `prompts/screen-script.md` 时, 用它当 `script.md` 跑一次 `timing.py script.md --bpm <BPM> --bars <小节数>` 确认能排出 `temp/plan.json`
-- 有 `audio.md` 配方时, 跑一次 `music.py` 配方与 `check_audio.py` 体检
+- 预设带 BGM 时, 跑一次 `beats.py` 实测拍表与 `check_audio.py` 体检, 确认 `audio/bgm/` 副本被实际用进 `audio/score.wav`; 无 BGM 时才跑 `music.py` 配方与体检
 - 冒烟目录验证完移入 `temp/.trash/`, 不留在仓库根
 
 ## 六, 反模式
@@ -116,7 +117,8 @@ python scene_module.py at 1:1.5
 - 复制一份通用引擎脚本进预设 `scripts/` 再改: 通用升级后两份分叉, 应在通用层加可选参数或直接写预设专属新脚本
 - 只写 `preset.md` 不写 `genre.md`: `presets.py --check` 直接失败, 而且接管任务时没有方法论可读
 - 在 `preset.md` 里宣称未实现的能力 (如"自动生成真实地图", "自动合成任意 BGM"): 交付时会变成静默降级, 这类能力只能写进能力边界并给替代路线
-- 把版权音频, 受保护图片或他人品牌素材打包进预设目录: 一律不要, 只写用户自备路线
+- 预设目录已有 `bgm/` 音频却不声明 `bgm` 字段, 或接管任务时放着自己的 BGM 不用却去跑 `music.py`/`orchestra.py`: 这是违反预设 BGM 硬规则的静默降级
+- 把版权音频, 受保护图片或他人品牌素材打包进预设目录: 一律不要; 用户明确提供且要求随模板使用的音频按用户授权处理, 只写现有素材
 - 让预设默认值替用户拍板: 预设默认只是确认单里标注来源的一条推荐路径, 仍要逐项确认
 
 ## 七, 更新既有预设或通用方法论的边界

@@ -12,8 +12,9 @@
 
 约定:
   目录名用 kebab-case; 名为 preset-skeleton 的目录是新增预设的骨架, 不是预设, 发现时跳过
-  frontmatter 字段: id, name, tagline, triggers 必填; aspect, fps, bpm, dur 可选
-  预设可带 prompts/, theme.py, scene_module.py, scripts/, genre.md 与任意说明文档
+  frontmatter 字段: id, name, tagline, triggers 必填; aspect, fps, bpm, dur, bgm, style, audio 可选
+  预设可带 prompts/, theme.py, scene_module.py, scripts/, bgm/, genre.md 与任意说明文档
+  预设声明 bgm 时, 使用该预设必须把该音频作为默认 BGM, 用户未明确要求额外音频时不得替换
 """
 import argparse
 import io
@@ -103,6 +104,7 @@ def normalize(meta):
         problems.append("fps, bpm, dur 都要大于 0")
     out["style"] = (meta.get("style") or "").strip()
     out["audio"] = (meta.get("audio") or "").strip()
+    out["bgm"] = (meta.get("bgm") or "").strip().replace("\\", "/")
     return out, problems
 
 
@@ -167,6 +169,22 @@ def validate(item):
     pdir, name = item["dir"], item["name"]
     if not os.path.isfile(os.path.join(pdir, "genre.md")):
         problems.append("缺 genre.md (体裁或风格方法论)")
+    meta = item.get("meta") or {}
+    bgm_rel = meta.get("bgm", "")
+    bgm_dir = os.path.join(pdir, "bgm")
+    has_bgm_files = os.path.isdir(bgm_dir) and any(
+        os.path.isfile(os.path.join(bgm_dir, fn)) and not fn.startswith(".")
+        for fn in os.listdir(bgm_dir)
+    )
+    if bgm_rel:
+        bgm_path = os.path.abspath(os.path.join(pdir, bgm_rel))
+        pdir_abs = os.path.abspath(pdir)
+        if os.path.commonpath([pdir_abs, bgm_path]) != pdir_abs:
+            problems.append("bgm 字段必须指向预设目录内的相对路径, 收到 %r" % bgm_rel)
+        elif not os.path.isfile(bgm_path):
+            problems.append("bgm 字段指向的音频不存在: %s" % bgm_rel)
+    elif has_bgm_files:
+        problems.append("预设带 bgm/ 目录但 preset.md 未声明 bgm 字段")
     for fname in ("theme.py", "scene_module.py"):
         p = os.path.join(pdir, fname)
         if os.path.exists(p):
@@ -211,6 +229,7 @@ def preset_summary(item):
         "defaults": {k: meta.get(k, CORE_DEFAULTS[k]) for k in ("aspect", "fps", "bpm", "dur")},
         "style": meta.get("style", ""),
         "audio": meta.get("audio", ""),
+        "bgm": meta.get("bgm", ""),
         "dir": pdir,
         "prompt_overrides": overrides,
         "has_theme": os.path.isfile(os.path.join(pdir, "theme.py")),
@@ -274,6 +293,8 @@ def main(argv=None):
                         s["defaults"]["aspect"], s["defaults"]["fps"],
                         s["defaults"]["bpm"], s["defaults"]["dur"]))
                     print("触发词: %s" % ", ".join(s["triggers"]))
+                    if s["bgm"]:
+                        print("自带 BGM: %s (使用模板时必须直接作为默认配乐, 用户明确要求额外音频时才替换)" % s["bgm"])
                     if s["prompt_overrides"]:
                         print("确认单覆盖件: %s" % ", ".join(s["prompt_overrides"]))
                     print("自带 theme.py: %s; 自带 scene_module.py: %s" % (s["has_theme"], s["has_scene"]))

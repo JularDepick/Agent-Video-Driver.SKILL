@@ -1,6 +1,6 @@
 ---
 name: agent-video-driver
-description: 用脚本化工具链从零驱动一条可交付的音视频成片, 不需要任何视频生成模型. 通用层覆盖结构化提示词脚手架, 内容核查与文案编排, 分镜设计, 逐拍卡点, 程序化画面渲染, 程序化配乐合成, FFmpeg 编码封装, 以及在无视觉能力下用字符图与客观指标完成验收. 具体视频体裁与风格由 templates/<预设名>/ 下的预设包提供, 通用层不绑定任何预设.
+description: 用脚本化工具链从零驱动一条可交付的音视频成片, 不需要任何视频生成模型. 通用层覆盖结构化提示词脚手架, 内容核查与文案编排, 分镜设计, 逐拍卡点, 程序化画面渲染, 模板自带 BGM 剪接或程序化配乐合成, FFmpeg 编码封装, 以及在无视觉能力下用字符图与客观指标完成验收. 具体视频体裁与风格由 templates/<预设名>/ 下的预设包提供, 通用层不绑定任何预设.
 whenToUse: 用户要求制作视频/短片/宣传片/讲解片/动态演示, 或要求把某个主题做成带配乐的音视频产物时
 metadata:
   author: JularDepick
@@ -15,8 +15,9 @@ metadata:
 ## 零, 通用层与预设层
 
 - **通用层** (本文件, `references/`, `scripts/`, `templates/` 顶层): 只定方法, 纪律, 引擎与验收底线, 不绑定体裁, 风格, 配色或 BGM
-- **预设层** (`templates/<预设名>/`, 含 `preset.md` 与 `genre.md`): 体裁模板包, 可带默认值, 确认单覆盖件, 骨架, 预设脚本与声音配方; 由 `presets.py` 动态发现
-- 接手先 `presets.py --list`; 命中触发词读其 `preset.md` 与 `genre.md`, 默认值只作推荐并走确认单; 未命中按通用流程. 预设不得覆盖内容底线与验收底线. 契约见 `references/presets.md`, 新增见仓库 `docs/how2new.template.md`
+- **预设层** (`templates/<预设名>/`, 含 `preset.md` 与 `genre.md`): 体裁模板包, 可带默认值, 确认单覆盖件, 骨架, 预设脚本, 自带 BGM (`bgm` 字段 / `bgm/` 目录) 与声音配方; 由 `presets.py` 动态发现
+- **预设自带 BGM 硬规则**: 命中预设且预设声明 `bgm` 时, 使用该预设**必须直接使用模板自带音频**作为默认全片配乐; 用户未明确要求额外/替换音频时, 不得改用 `music.py`, `orchestra.py` 等程序化合成, 不得改成静默, 不得自行写配乐. 起工程时 `new_project.py` 自动把该音频复制到工程 `audio/bgm/`; 需要剪辑时用 `beats.py` + `cut_music.py` 从该文件派生, 并在 `credits.md` 记明来源
+- 接手先 `presets.py --list`; 命中触发词读其 `preset.md`, `genre.md` 与 `audio.md`, 默认值只作推荐并走确认单, 但预设自带 BGM 不降级为可选; 未命中按通用流程. 预设不得覆盖内容底线与验收底线. 契约见 `references/presets.md`, 新增见仓库 `docs/how2new.template.md`
 - 起工程 `new_project.py <目录> --preset <id>`; 不带则落通用骨架
 
 ## 一, 两道确认门 (都不可跳过)
@@ -77,7 +78,7 @@ metadata:
 ├── script.md      # 屏文案表 (timing.py 输入); storyboard.md 分镜表与确认门
 ├── STYLE.md       # 风格牌面; credits.md 素材署名与许可
 ├── temp/          # 帧序列, plan.json, 包络, 试渲染, 校验图 (交付前清帧)
-├── audio/         # score*.wav, sfx*.wav
+├── audio/         # bgm/ (预设自带 BGM), score*.wav, sfx*.wav
 └── <产物目录>/     # 交付文件
 ```
 
@@ -88,11 +89,12 @@ metadata:
 
 未点名风格或改已有片时才取候选: `style_lottery.py --pick 3` (可加 `--seed N`, `--tone light`, `--write <目录>`). 三张候选各出同内容样图加一句绑题材的推荐, 用户挑定; 牌堆 31 张分详细/指导/总览三档, 至少留一张轻的. 挑定后 `--style <id> --write <目录>` 落 `STYLE.md`; `--list` 看全牌, `--check` 校验一致; 选法见 `references/styles.md`.
 
-配乐两套引擎不设全局默认, 由试听或当前预设决定: `orchestra.py` (管弦乐) 与 `music.py` (键盘电子), 阶段 3 各出 8 秒试听由用户选; 都支持逐小节意图表 (`--arrange`/`--arrange-file`/`--arrange-fill`), 一行一意图 (blank, intro, bed, drive, full, break, fall, rise, out, tail). 禁止全片一套配置, 高频占比过半, 声墙盖拍点. 拟音优先自产 (`sfx.py`), 转场不用噪声 whoosh, 约半数切点留空, 全片至少两处静默. 锚点先用 `audio_env.py` 实测再钉. 细节见 `references/audio-engine.md`.
+配乐优先使用当前预设自带 BGM: 预设声明 `bgm` 时直接以工程 `audio/bgm/` 下的模板音频为默认配乐, 用户未明确要求额外音频时不做出路线选择或替换, 见 `presets.md` 的 BGM 硬规则. 预设未带 BGM 时, 两套引擎才不设全局默认, 由试听决定: `orchestra.py` (管弦乐) 与 `music.py` (键盘电子), 阶段 3 各出 8 秒试听由用户选; 都支持逐小节意图表 (`--arrange`/`--arrange-file`/`--arrange-fill`), 一行一意图 (blank, intro, bed, drive, full, break, fall, rise, out, tail). 禁止全片一套配置, 高频占比过半, 声墙盖拍点. 拟音优先自产 (`sfx.py`), 转场不用噪声 whoosh, 约半数切点留空, 全片至少两处静默. 锚点先用 `audio_env.py` 实测再钉. 细节见 `references/audio-engine.md`.
 
 ## 五, 脚本与模板 (用法见各脚本 `--help` 与 references)
 
-- 工程与排程: `new_project.py` (预设/画幅/宽高/BPM/时长/帧率/风格参数), `presets.py` (列举/查看/校验), `timing.py` (小节/锚点), `resources.py`, `fonts.py`, `tokens.py`
+- 工程与排程: `new_project.py` (预设/画幅/宽高/BPM/时长/帧率/风格参数), `presets.py` (列举/查看/校验), `timing.py` (小节/锚点), `resources.py`, `fonts.py`, `tokens.py`, `render_parallel.py` (按帧区间开子进程并行渲染)
+- 风格牌堆: `styles.py` (牌面数据), `style_lottery.py` (候选抽签, 指定牌面与两表一致性校验)
 - 画面: `canvas.py` (文字/形状/缓动/发光, 图片 `image`/`image_panel`, `curve`, `mix`), `img_np.py`, `three.py`, `print_kit.py`
 - 声音: `dsp.py`, `orchestra.py`, `music.py`, `sfx.py`, `beats.py`, `loops.py`, `cut_music.py`, `audio_env.py`, `check_audio.py`
 - 验收: `check_env.py`, `check_text.py`, `check_layout.py`, `check_ink.py`, `check_redaction.py`, `qa.py`, `brightness.py`, `psnr_check.py`, `preview.py`, `gif_preview.py`, `perf_probe.py`

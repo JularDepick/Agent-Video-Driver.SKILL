@@ -12,7 +12,8 @@
 
 预设: --preset <id> 读 templates/<id>/preset.md 的默认值 (画幅, fps, BPM, 时长),
 有预设版 theme.py / scene_module.py / prompts/ 覆盖件 / 说明文档时优先用预设版,
-预设 scripts/ 下的脚本一并复制进工程; 不带 --preset 时落通用骨架.
+预设 scripts/ 下的脚本一并复制进工程; 预设声明 bgm 时自动复制到工程 audio/bgm/ 并强制作为默认配乐;
+不带 --preset 时落通用骨架.
 
 纪律:
   只读技能目录, 只写用户指定的项目目录, 不改技能里的模板真源
@@ -399,10 +400,28 @@ def main():
             for fn in sorted(os.listdir(ps)):
                 if fn.endswith(".py"):
                     shutil.copy2(os.path.join(ps, fn), os.path.join(project, "scripts", fn))
+        bgm_rel = pmeta.get("bgm", "")
+        bgm_name = None
+        if bgm_rel:
+            bgm_src = os.path.abspath(os.path.join(pdir, bgm_rel))
+            pdir_abs = os.path.abspath(pdir)
+            if os.path.commonpath([pdir_abs, bgm_src]) != pdir_abs or not os.path.isfile(bgm_src):
+                print("预设 bgm 字段无效或音频不存在: %s" % bgm_rel)
+                return 2
+            bgm_name = os.path.basename(bgm_src)
+            bgm_dst = os.path.join(project, "audio", "bgm", bgm_name)
+            os.makedirs(os.path.dirname(bgm_dst), exist_ok=True)
+            shutil.copy2(bgm_src, bgm_dst)
         print("预设: %s (%s)" % (pmeta["id"], pmeta["name"]))
         print("  默认值取自预设: 画幅 %s, %d fps, BPM %s, 时长 %s 秒" % (
             pmeta["aspect"], pmeta["fps"], pmeta["bpm"], pmeta["dur"]))
         print("  工程内已落: PRESET.md, genre.md (若预设提供), 预设覆盖件与脚本")
+        if bgm_name:
+            print("  预设自带 BGM: audio/bgm/%s (来自 templates/%s/%s)" % (
+                bgm_name, pmeta["id"], bgm_rel))
+            print("  硬规则: 使用本模板时必须直接使用该 BGM; 用户未明确要求额外音频时, 不得改用程序化配乐或静默")
+        else:
+            print("  预设未声明自带 BGM, 配乐按确认单选择或用户自备")
     else:
         write_style(project, a.style, a.seed, a.tone)
 
@@ -414,11 +433,18 @@ def main():
     print("  3 研究与核查后填 prompts/coverage.md, 用户挑定覆盖方案")
     print("  4 写 script.md, 再跑 python scripts/timing.py script.md --bpm %s --bars %d" % (bpm, bars))
     if preset_item:
-        print("  5 按 PRESET.md 与 genre.md 的推荐路径做风格样图与配乐试听, 填 prompts/style-and-score.md")
+        print("  5 按 PRESET.md, genre.md 与 audio.md 的推荐路径做风格样图与配乐试听, 填 prompts/style-and-score.md")
+        if pmeta.get("bgm"):
+            print("     预设自带 BGM 是默认且必须使用的音频, 试听直接给 audio/bgm/ 下的文件; 仅用户明确要求额外音频时才替换")
     else:
         print("  5 取三张风格候选 (python scripts/style_lottery.py --pick 3 --write .) 并出三张样图, 填 prompts/style-and-score.md")
     print("  6 填 storyboard.md, 过启动确认门")
-    print("  7 配乐: 按选定取向用 scripts/orchestra.py 或 scripts/music.py (预设另有配方时按预设) 合成 score.wav")
+    if preset_item and pmeta.get("bgm"):
+        bgm_name = os.path.basename(pmeta["bgm"])
+        print("  7 配乐: 直接使用预设自带 BGM audio/bgm/%s (用户未明确要求额外音频时不得替换); "
+              "用 scripts/beats.py 实测拍表, 需要剪段时用 scripts/cut_music.py" % bgm_name)
+    else:
+        print("  7 配乐: 按选定取向用 scripts/orchestra.py 或 scripts/music.py (预设另有配方时按预设) 合成 score.wav")
     print("  8 改 theme.py 的配置与 scene_module.py 的分镜, 用 python scene_module.py at 0:1.5 逐场审阅")
     print("  9 python scene_module.py segments 核对段数, 再走合成确认门")
     return 0

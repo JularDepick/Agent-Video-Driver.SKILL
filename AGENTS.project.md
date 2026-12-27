@@ -46,7 +46,7 @@ Agent-Video-Driver.SKILL 是一个 Agent 技能仓库，核心产物是 `agent-v
 - `scripts/` 按职责分六组: 共享常量 (`video_conf` `font_paths`), 引擎 (`canvas` `img_np` `three` `print_kit` `dsp` `orchestra` `music` `sfx`), 工程与排程 (`new_project` `timing` `audio_env` `render_parallel` `resources` `fonts` `tokens` `presets`), 验收与探测 (`check_env` `check_text` `check_layout` `check_ink` `check_redaction` `check_audio` `qa` `brightness` `psnr_check` `preview` `gif_preview` `beats` `loops` `cut_music` `perf_probe` `bench_encode`), 风格牌堆 (`styles` `style_lottery`), 编码封装 (`assemble.ps1` `assemble_core` `assemble_progress`)
 - 验收与探测这一组里有两条上下游: `check_layout.py` 从场景源码静态抽出文字框并 `--json` 落盘, `check_ink.py` 拿这份 JSON 到已渲染的帧上量"框里有没有字"; 前者是静态的, 后者是渲染后的, 缺一个就有一类缺陷查不出来
 - 风格牌堆有两个来源: 牌面数据在 `scripts/styles.py`, 逐牌说明与总览表在 `references/styles.md`, 两者的一致性由 `style_lottery.py --check` 当场校验
-- 同类仓库的对比与重构方案记录在 `temp/reference-analysis/00-aggregate.md`, 属开发期产物, 不进交付
+- 同类仓库的对比与重构方案属开发期过程产物, 不进交付
 - 用户工程的配置面收拢在工程根的 `theme.py`（无预设时由 `templates/theme.py` 生成，命中预设时由 `templates/<id>/theme.py` 生成），身份、时间网格、画幅、色板、字体与幕表都在这一处，场景模块优先从它取值
 - 预设层契约: `templates/<id>/preset.md` 用 frontmatter 声明 id, name, tagline, triggers 与可选默认值 (aspect, fps, bpm, dur, style, audio); 预设可带 genre.md, audio.md, 体裁专属文档, prompts/ 覆盖件, theme.py, scene_module.py 与 scripts/; 通用层不写死任何预设名, 只在运行时用 `scripts/presets.py` 发现与校验; `new_project.py --preset <id>` 按「命令行 > 预设默认 > 通用默认」落工程并优先取预设覆盖件
 - 音频分析工程是主工程仓库内的内部工程集合, 位于 `audio-analyse-project/<id>/`, 不是独立仓库, 随主工程仓库入库并在被主工程吸纳使用后通过主工程间接入库其成果; 每个音频分析工程独立开发并单独维护自己的 `.gitignore`, 不把工程级忽略规则写入根目录 `.gitignore`; 提交时保证单个 commit 只包含某一个音频分析工程内容或只包含主工程内容; 全体 `AGENTS.md` 系列文档 (根目录与各音频分析工程内) 均完整入库, 不得加入忽略列表
@@ -264,9 +264,9 @@ git diff --stat
 
 > 以上带路径的技能脚本可以直接从仓库根运行; 工程内的等价命令 (在用户工作目录里) 是 `python scripts/audio_env.py audio/score.wav --fps 30 --bpm 100 --anchors 6` 与 `python scripts/sfx.py audio/cues.json audio/sfx.wav --duration 108`
 
-> 开发期校验脚本 (技能侧的 `check_*.py` 与 `style_smoke.py` `style_motion.py`, 站点侧的 `shot.py` `measure.py` `check_interaction.py` `check_poster.py` 等) 存放在被 git 忽略的 `temp/plan/`, 该目录已随 `temp/` 清理移除, 不在本清单登记; 需要校验时按当时实际职责重写. 其中牌堆校验已收进技能本体 (`style_lottery.py --check`), 不要再去找 `temp/plan/check_styles.py`
+> 开发期临时校验脚本不登记在本清单, 需要校验时按实际职责重写; 其中牌堆一致性校验已收进技能本体 (`style_lottery.py --check`).
 
-> `temp/` 下现存开发期目录: `reference/` (六个同类仓库的克隆) 与 `reference-analysis/` (逐仓库审计与汇总), `feedback/` (两轮用户实测反馈原文), 以及按主题命名的验证工程 (`theme-*` 起工程与 `theme.py` 取值验证, `verify-project` 端到端小片, `arrange` `orch-*` `music-verify` 配乐编排验证, `qa` `perf-check` `perf_probe` 验收与性能验证, `acl-*` 沙箱权限排查). 这些都不是交付产物, 也不写进 git
+> `temp/` 是被 git 忽略的临时工作区, 开发期的同类仓库克隆, 过程审计, 反馈记录与主题验证工程都落在这里, 不是交付产物, 也不写进 git.
 
 ## GitHub Actions 工作流
 

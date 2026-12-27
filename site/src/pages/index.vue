@@ -35,7 +35,7 @@
       anchor="features"
       kicker="Features"
       title="技能里有什么"
-      lead="二十一份方法论文档, 三十八个脚本与九份骨架模板 (合计六十九个文件), 覆盖从拿到主题到交出成片的每一步."
+      lead="二十一份方法论文档, 三十九个脚本与九份骨架模板 (合计六十九个文件), 覆盖从拿到主题到交出成片的每一步."
     >
       <div class="grid">
         <article v-for="([name, desc], i) in CAPABILITIES" :key="i" class="card">
