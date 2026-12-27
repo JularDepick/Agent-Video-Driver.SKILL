@@ -130,6 +130,14 @@ python scripts/assemble_progress.py --watch
 从 https://github.com/JularDepick/Agent-Video-Driver.SKILL 安装 agent-video-driver 技能
 ```
 
+## 音频分析工程
+
+`audio-analyse-project/` 收录配套 BGM 分析资产, 随主仓库完整入库, 规范 BGM 只在对应视频预设的 `bgm/` 目录保存一份. 各音频分析工程的项目文档与用户说明见以下链接:
+
+- VKE 音频分析工程: [项目文档 (Agent)](./audio-analyse-project/vke/AGENTS.project.md) | [说明 (人类用户)](./audio-analyse-project/vke/README.md)
+- Whatif 音频分析工程: [项目文档 (Agent)](./audio-analyse-project/whatif/AGENTS.project.md) | [说明 (人类用户)](./audio-analyse-project/whatif/README.md)
+- 新增音频分析工程规范: [how2new.audio-analyse-project.md](./audio-analyse-project/docs/how2new.audio-analyse-project.md)
+
 ## 目录结构
 
 仓库:
@@ -139,6 +147,7 @@ Agent-Video-Driver.SKILL/
 ├── .github/                    # GitHub Actions 工作流
 ├── site/                       # 项目站点, 说明见 site/README.md
 ├── agent-video-driver/         # 核心产物, 技能本体
+├── audio-analyse-project/      # 音频分析工程合集, 见上方链接导读
 ├── docs/                       # 版本文档与 how2new.template.md (新增预设规范)
 ├── COPYRIGHT                   # 版权文件
 ├── LICENSE                     # 许可证文件

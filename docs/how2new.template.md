@@ -4,6 +4,11 @@
 
 预设契约的权威定义在 `agent-video-driver/references/presets.md`; 本文件讲操作步骤与验收判据, 两者冲突时以 `presets.md` 为准并回头修正本文件.
 
+相关规范:
+
+- 新增视频预设: 本文件
+- 新增 BGM 音频分析工程: [how2new.audio-analyse-project.md](../audio-analyse-project/docs/how2new.audio-analyse-project.md)
+
 ## 一, 先判断该不该做成预设
 
 做成预设的条件 (满足两条以上再动手):

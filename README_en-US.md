@@ -130,6 +130,14 @@ Or hand this line to any coding agent:
 Install the agent-video-driver skill from https://github.com/JularDepick/Agent-Video-Driver.SKILL
 ```
 
+## Audio analysis projects
+
+`audio-analyse-project/` holds the BGM analysis assets associated with the video presets and is tracked in full with the main repository. The canonical BGM is stored once under the matching preset's `bgm/` directory. Use the links below for each project's project doc and user README:
+
+- VKE audio analysis project: [project doc (Agent)](./audio-analyse-project/vke/AGENTS.project.md) | [README (human)](./audio-analyse-project/vke/README.md)
+- Whatif audio analysis project: [project doc (Agent)](./audio-analyse-project/whatif/AGENTS.project.md) | [README (human)](./audio-analyse-project/whatif/README.md)
+- Guide for adding an audio analysis project: [how2new.audio-analyse-project.md](./audio-analyse-project/docs/how2new.audio-analyse-project.md)
+
 ## Repository layout
 
 Repository:
@@ -139,6 +147,7 @@ Agent-Video-Driver.SKILL/
 ├── .github/                    # GitHub Actions workflows
 ├── site/                       # Project site, see site/README.md
 ├── agent-video-driver/         # Core artifact, the skill bundle
+├── audio-analyse-project/      # Audio analysis projects, see links above
 ├── docs/                       # Version docs and how2new.template.md (how to add a preset)
 ├── COPYRIGHT                   # Copyright file
 ├── LICENSE                     # License file
