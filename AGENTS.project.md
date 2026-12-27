@@ -17,6 +17,7 @@ Agent-Video-Driver.SKILL 是一个 Agent 技能仓库，核心产物是 `agent-v
   - 第四轮 (两轮全面性审计: 一轮查各维度选择面是否被收窄, 一轮查工作流对内容的披露是否完整) 修掉 12 处会让技能静默失效的缺陷并补三项能力: 两条编码路线的退出码语义统一 (此前帧完整性与编码失败各用了不同且互换的码), 成片色彩标签改为在滤镜链里给帧打标签 (此前只有色彩空间真正写入容器, 三标签闸恒定判不合格), 自建画字封装会让版面体检整体空转并返回全绿 (改为进未解析项), 字形体检参数拼错会静默假绿 (改为报用法错误), 画质与亮度检查判出不合格却无条件正常退出 (改为返回退出码 1), 逐屏终检表补上 p99 列并按两个分位数达标其一判偏暗; 新增引擎贴外部图片 (产品照, Logo, 界面截图), 三个此前只有文档没有实现的画面原语, 能力边界页 `references/limits.md` 与立项单第 17 项能力缺口声明; 版本号迭代到 `v0.3.0`
 - 产物运行时的工作流程写在技能内 `agent-video-driver/references/workflow.md`，本文件不重复
 - 当前结构: 技能本体已从 `skills/` 迁到仓库根 `agent-video-driver/`, 并拆成「通用层 + 预设层」两层; 预设层有 `templates/vke/` (Vibe 知识大赏, 类 PPT 知识讲解) 与 `templates/whatif/` (假如xxxx, 架空地图推演), 新增预设规范在 `docs/how2new.template.md`; 另有 `audio-analyse-project/` 音频分析工程合集, 收录 `vke` 与 `whatif` 两个音频分析工程, 通用工具在 `audio-analyse-project/scripts/`, 新增规范在 `audio-analyse-project/docs/how2new.audio-analyse-project.md`; 文件名称规范化映射见 `docs/filename-mapping.md`; 版本号仍为 `v0.3.0`, 未迭代
+- 根目录 `AGENTS.template.md` 是协作守则的模板源文件 (合订本, 第二部模板默认关闭), 用于对照与同步上游模板到 `AGENTS.md`; 不参与技能运行, 不进入发布包
 
 ## 技术栈
 
@@ -56,7 +57,7 @@ Agent-Video-Driver.SKILL 是一个 Agent 技能仓库，核心产物是 `agent-v
   它存在的理由是这些值都有多个消费方 (渲染侧与编码/抽帧/验收/预览侧), 过去每处各写一份, 而改一处漏其余几处的症状是**静默**的, 只体现为偏色, 掉帧或残片, 不报错
 - 技能运行时把用户的工作目录当作项目根，中间产物落 `temp/`，最终产物落用户指定的交付目录
 - `site/` 与 `.github/workflows/` 是分发与展示层，不参与技能运行
-- `site/` 是一个独立的 Nuxt.js 静态站点，与技能本体没有代码依赖：技能本体只用 Python，站点只用 Node.js。站点核心源码在 `site/src/`，参考视频在 `site/resource/video/`，构建产物 `site/dist/` 由 Pages 工作流发布
+- `site/` 是一个独立的 Nuxt.js 静态站点，与技能本体没有代码依赖：技能本体只用 Python，站点只用 Node.js。站点核心源码在 `site/src/`，`site/resource/` 保持空目录不提交视频，构建产物 `site/dist/` 由 Pages 工作流发布
 - 站点与技能本体共用同一份对外文案（一句话介绍、能力清单、阶段划分），改动其一要同步另一处。同步口径分两半：能力清单（`CAPABILITIES` 与 `STAGES`）要与两个 README 的"能做什么"与"工作流程"对应；一句话介绍（`tagline`）要与两个 README 及 `SKILL.md` 的 `description` 保持一致
 - 站点的页面内容全部数据化在 `site/src/constants/site.ts`，页面组件只负责渲染，改版面文案不需要动组件
 - 站点的说明文档是 `site/README.md`：主 `README.md` 与 `README_en-US.md` 只保留站点入口，不展开站点的技术栈、源码结构与构建方式，站点侧的一切工程细节都写进 `site/README.md`
@@ -71,8 +72,7 @@ Agent-Video-Driver.SKILL/
 │   └── workflows/              # GitHub Actions 工作流
 ├── site/                       # GitHub Pages 静态站 (独立 Nuxt.js 应用)
 │   ├── public/                 # 站点静态资源
-│   ├── resource/               # 站点引用的素材, 页面用相对目录引入
-│   │   └── video/              # 参考成片
+│   ├── resource/               # 预留目录, 保持为空, 不提交视频
 │   ├── src/                    # 站点核心源码
 │   │   ├── assets/css/         # 全局样式与设计令牌
 │   │   ├── components/         # 组件
@@ -102,10 +102,13 @@ Agent-Video-Driver.SKILL/
 │   ├── scripts/                # 跨音频分析工程通用工具与 README.md
 │   ├── vke/                    # VKE 音频分析工程
 │   └── whatif/                 # Whatif 音频分析工程
-├── docs/                       # 版本文档 (v*-*.md 被 git 忽略), how2new.template.md (新增预设规范) 与 filename-mapping.md (文件名映射)
+├── docs/                       # 版本文档默认不创建 (v*-*.md 被 git 忽略); 现有 how2new.template.md (新增预设规范) 与 filename-mapping.md (文件名映射)
+├── tests/                      # pytest 冒烟与静态测试套件
 ├── AGENTS.project.md           # 项目信息, 随主工程入库
+├── requirements.txt            # Python 依赖声明 (与 README 依赖口径对齐)
 ├── temp/                       # 开发期临时产物, 被 git 忽略
 ├── AGENTS.md                   # Agent 开发协作守则, 随主工程入库
+├── AGENTS.template.md          # 协作守则模板源文件 (更新 AGENTS.md 时对照)
 ├── COPYRIGHT                   # 版权文件
 ├── LICENSE                     # 许可证文件
 ├── README.md                   # 中文 README
@@ -130,7 +133,7 @@ Agent-Video-Driver.SKILL/
 - `agent-video-driver/scripts/styles.py`: 风格牌堆数据源。31 张牌的惯用手法、底板、字体、配乐取向与完整度档，是取候选与出样图的唯一数据来源；与 `references/styles.md` 的牌堆总览表互为校验对象，一致性由 `style_lottery.py --check` 校验
 - `agent-video-driver/templates/theme.py`: 工程级配置模板，也是用户工程唯一的配置源。身份与署名、时间网格 (FPS, BPM, DUR 与派生的 BEAT, BAR, BARS, NFRAMES)、画幅与帧前缀、色板、字体与字号、段落与幕表。由 `new_project.py` 复制到工程根并按命令行参数写好
 - `agent-video-driver/templates/scene_module.py`: 场景骨架。优先从工程根的 `theme.py` 取值，没有该文件时回退到文件内的同名常量，于是单独复制这个模板也能跑
-- `site/nuxt.config.ts`: 站点构建配置。`srcDir` 指向 `src/`、`app.baseURL` 站点挂载路径、`devServer` 本地地址与端口、`nitro.preset` 与 `nitro.publicAssets`（把 `site/resource/` 挂成 `/resource`）、页面默认 head
+- `site/nuxt.config.ts`: 站点构建配置。`srcDir` 指向 `src/`、`app.baseURL` 站点挂载路径、`devServer` 本地地址与端口、`nitro.preset`、页面默认 head
 - `site/package.json`: 站点依赖与脚本，含 `engines.node` 约束；`nuxt` 版本被精确锁定，原因见设计细节
 - `site/.nvmrc`: 站点构建使用的 Node 主版本，Pages 工作流用 `node-version-file` 读取它
 - `site/version.ts`: 站点版本号的唯一来源，页脚与徽章都从它读；迭代版本号时改这一处，并手工同步 `agent-video-driver/SKILL.md` 的 `metadata.version` 与两个 README 的版本徽章
@@ -168,14 +171,13 @@ Agent-Video-Driver.SKILL/
 - 风格选择: 用户没有点名风格或参考片时取三张差别看得见的候选, 各出一张同内容样图, 附一条绑题材的推荐由用户挑定; 单张抽签只在用户说"你定就行"时兜底; 牌堆两张表的一致性由 `python agent-video-driver/scripts/style_lottery.py --check` 当场校验
 - 声音设计: 拟音由代码自产 (14 种音色带峰值表), 用户素材可逐条替换; 转场不用噪声 whoosh, 约一半切点留空, 全片至少两处真实静默; 音频包络按帧导出, 取用时校验帧率是否与画面一致
 - 能力边界写在一处: `references/limits.md` 按画面/声音/数据/语言/交付五个维度分能做/勉强/做不了三栏. 门一的立项单第 17 项必须逐条核对它并把落空项写给用户; 本技能最容易发生的失败不是报错, 是撞上做不了的特征时照文档降级成交付物 (要人物做成文字排版片, 要赛博朋克做成管弦乐, 要照片做成没有照片的动效片)
-- 外部图片是引擎唯一接位图的入口: `canvas.py` 的 `image` 与 `image_panel`, 带圆角与软投影, 超采样倍率自动处理, EXIF 方向自动转正, 同一张图按 mtime 缓存. 立项单允许用户带图与 `content-and-rights.md` 要求 Logo 用真素材都靠它落地; `check_layout.py` 的容器档不认贴图, 贴图框的越界要自己核
+- 外部图片是引擎唯一接位图的入口: `canvas.py` 的 `image` 与 `image_panel`, 带圆角与软投影, 超采样倍率自动处理, EXIF 方向自动转正, 同一张图按 mtime 缓存. 立项单允许用户带图与 `content-and-rights.md` 要求 Logo 用真素材都靠它落地; `check_layout.py` 只抽文字绘制调用, 容器与贴图框都不抽, 贴图框的越界要自己核
 - 三处此前只有文档没有实现, 本轮补上: `canvas.mix()` 颜色混合, `canvas.C.begin()/end()` 整层绘制再合入, `canvas.C.curve()` 按折线总长截断的逐段生长. 文档里引用但签名写错的三处 (styles.md 与 visual-engine.md 的 curve) 一并改正
 - 配乐编排: 一小节一行意图表决定每小节的配器与力度, 不给意图表时回退到按切点分段的十行配器表
 - 站点挂载路径为仓库子路径 `/Agent-Video-Driver.SKILL/`，与 GitHub Pages 地址一致；构建前用环境变量 `NUXT_APP_BASE_URL` 可覆盖成根路径或自定义域名
 - 站点本地开发地址与端口为 `localhost:7878`，由用户指定，与本章节模板给的默认值 `8080` 不同；Nuxt 自身的默认端口是 3000，已在 `site/nuxt.config.ts` 的 `devServer` 显式改成 7878
-- 站点引用的参考视频放在 `site/resource/video/` 下，由 `nitro.publicAssets` 挂成 `/resource`，页面用相对目录引入，而不是拷进 `public/` 重复占一份。文件名为全英文的 `2026-nobel-prize-in-chemistry-asymmetric-organocatalysis-explainer.mp4`，避免 URL 里出现一长串百分号编码
-- 站点视频海报不使用封面图, 也不引用任何成片画面, 只用 `site/src/assets/css/main.css` 的 `--poster-bg` 渐变作底 (两套主题各一份取值)。用成片真实一帧作底会引入封面文件的维护, 以及一层专门保证文字对比度的深色面板, 代价大于收益, 不要再加回来
-- 主 `README.md` 与 `README_en-US.md` 的参考成片区只放在线演示的地址，不引用仓库内的视频文件。已查证：GitHub 不为仓库里已提交的 MP4 渲染播放器，`![](x.mp4)` 渲染成破图，`<video>` 标签被 HTML 白名单过滤（白名单里没有 `video` 元素），拖进编辑框上传的附件虽能内嵌但有 10 MB 上限，本项目的成片是 11.79 MB。README 里唯一能自动播放的内联形式是 GIF 动图，无声音且只有 256 色，权衡后不采用
+- 站点不内置参考成片：`site/resource/` 保持为空目录，不向仓库提交任何视频文件；页面不设视频展示区，`nuxt.config.ts` 不再挂载 `resource/`，Pages 工作流只校验 `dist/index.html`、`dist/.nojekyll` 与 baseURL
+- 主 `README.md` 与 `README_en-US.md` 不设参考成片段落，也不引用仓库内的视频文件
 - 站点 `nuxt` 版本精确锁在 `4.5.2`：`4.6.0` 会让 `nuxt generate` 的预渲染全部返回 500（报 `Either manifest or precomputed data must be provided`），已用一个全新空工程复现，与本项目代码无关。升级前必须先跑一遍 `npm run generate` 验证
 - 站点前端遵守第 11 章：不用浏览器原生弹窗（自定义飘窗 `useSiteToast`）、不用原生二次确认（`ConfirmButton` 的 3 秒替换确认）、默认隐藏侧边滚动条并在导航栏提供回退开关、表格文本居中
 - 站点作者信息由 `site/src/constants/site.ts` 的 `AUTHOR` 常量控制，页脚 `AuthorFooter` 挂在默认布局里，每个页面都会带上
@@ -222,7 +224,7 @@ Agent-Video-Driver.SKILL/
 ## 版本号索引
 
 - 当前版本: `v0.3.0`
-- 上一版本: `v0.2.0` (tag `v0.2.0`); 两版之间的用户可见变化量记在 `docs/v0.3.0-发行说明.md`, 其中在 v0.2.0 中标注过的两处变更已在 `docs/v0.2.0-发行说明.md` 里指向它, 文档正文不再改动
+- 上一版本: `v0.2.0` (tag `v0.2.0`); 版本文档按 AGENTS.md 规则默认不创建, 用户可见变化量不另存发行说明文件
 - 版本号在各文件中出现的具体位置见根目录 `version.index.md`
 
 > 版本号中 `x` 表示十进制数,不限制位数,无前导 0
@@ -257,6 +259,8 @@ cd site && npm run dev          # 站点: 本地预览 localhost:7878
 cd site && npm run generate     # 站点: 构建到 site/.output/public/, 发布目录 site/dist/ 需手工镜像
 cd site && npm run preview      # 站点: 预览构建产物
 robocopy site\.output\public site\dist /MIR   # 站点: 把构建产物镜像到发布目录 site/dist/
+python -m pytest -q tests       # 运行 tests/ 冒烟与静态测试套件
+python -m compileall -q agent-video-driver/scripts   # 技能脚本编译检查
 git log --oneline -20
 git status --short
 git diff --stat
@@ -283,19 +287,21 @@ git diff --stat
 >
 > 除通用辅助脚本外,由 GitHub Actions 工作流调用的脚本应该放在 `.github/scripts?/` 下,避免与项目的(辅助)脚本文件夹混淆
 
-本仓库已启用两个工作流，均由用户明确要求后启用。
+本仓库已启用三个工作流，均由用户明确要求后启用。
 
 | 文件 | 触发 | 作用 |
 |:---:|:---:|:---:|
 | `build-site-and-deploy-as-pages.yml` | 推送到 `main` 且改动落在 `site/**` 或该工作流自身，或手动触发 | 装依赖、构建 `site/dist/`、部署到 GitHub Pages |
 | `release-skill.yml` | Release 被 publish | 把根目录 `agent-video-driver/` 打成 `Agent-Video-Driver.SKILL-<tag_name>.zip`，上传到该 Release 的 assets |
+| `python-tests.yml` | 推送到 `main` 或 PR 且改动落在 `agent-video-driver/scripts/**`, `agent-video-driver/references/**`, `agent-video-driver/templates/**`, `agent-video-driver/SKILL.md`, `tests/**`, `requirements.txt` 或该工作流自身; 或 Release 被 publish | 做编译检查并运行 pytest 套件, 失败即非零阻断 |
 
 `release-skill.yml` 的约定（改动前先读本节）：
 
 - 权限只需 `contents: write`（上传 Release assets），不要开 `pages` 或 `id-token`
 - 打包范围是仓库根的 `agent-video-driver/` 目录，`find agent-video-driver ...` 产生的条目自带 `agent-video-driver/` 前缀，因此解压后可以整个目录拷进技能目录，与 README 的安装说明一致
-- 排除 `__pycache__`、`*.pyc`、`.DS_Store`；条目路径自带前缀，不使用 `-printf '%P'`，避免压缩包里出现 `./` 或丢失顶层目录
-- 打包后自检两项：压缩包非空，且 `agent-video-driver/SKILL.md` 在包内；任一不满足即失败，避免发布空包或缺入口的包
+- 排除 `__pycache__`、`*.pyc`、`.DS_Store` 与 `temp/`；条目路径自带前缀，不使用 `-printf '%P'`，避免压缩包里出现 `./` 或丢失顶层目录
+- 打包时把仓库根 `LICENSE` 与 `COPYRIGHT` 拷入包内 `agent-video-driver/` 下 (再分发必备), 经临时目录暂存以保证条目前缀与技能目录一致
+- 打包后自检: 压缩包非空, 且 `agent-video-driver/SKILL.md`, `agent-video-driver/LICENSE`, `agent-video-driver/COPYRIGHT` 都在包内; 任一不满足即失败, 避免发布空包, 缺入口或缺许可证的包
 - 用 `gh release upload --clobber` 上传，允许失败后重跑；末尾把文件清单写进 job summary，并在日志里打印 SHA256
 - 压缩包名直接使用 Release 的 tag name，形如 `Agent-Video-Driver.SKILL-<tag_name>.zip`；打包与上传两个步骤各自用 `${{ github.event.release.tag_name }}` 拼同一文件名
 - 打包逻辑在本地用等价的 Python 脚本验证过：条目无 `./` 前缀、无 `__pycache__`、顶层目录只有 `agent-video-driver`。文件数随技能增删变化，改动技能目录后重新按本节的排除规则数一遍再更新这个数字
@@ -306,7 +312,15 @@ git diff --stat
 - 权限需要 `contents: read`、`pages: write`、`id-token: write`；构建与部署拆成两个 job，部署 job 依赖构建 job
 - Node 版本由 `node-version-file: site/.nvmrc` 决定，不要写死 `node-version`。`actions/setup-node` 的 `node-version-file` 相对仓库根解析，所以必须写 `site/.nvmrc`
 - 有 `site/package-lock.json` 时用 `npm ci`，没有时退回 `npm install`；`package-lock.json` 已入库，正常情况下走 `npm ci`
-- 构建产物自检三项：`dist/index.html` 存在、`dist/.nojekyll` 存在（`github_pages` 预设通常已产出，缺失时脚本兜底 `touch` 出来，因为 Jekyll 会跳过以下划线开头的 `_nuxt/`，页面会丢样式与脚本）、`dist/resource/video/*.mp4` 存在
-- 视频兜底：若 `nitro.publicAssets` 没有把它带进 `dist/resource/`，就从 `site/resource/` 复制过去，再断言一次；缺视频直接失败，不要发出没有成片的站点
+- 构建产物自检两项：`dist/index.html` 存在、`dist/.nojekyll` 存在（`github_pages` 预设通常已产出，缺失时脚本兜底 `touch` 出来，因为 Jekyll 会跳过以下划线开头的 `_nuxt/`，页面会丢样式与脚本）
 - `upload-pages-artifact` 的 `path` 相对仓库根解析，必须写 `./site/dist/`，不能只写 `dist/`（`defaults.run.working-directory` 不影响 `uses` 步骤）
 - 站点构建的 `baseURL` 自检：在 `dist/index.html` 里用 `grep -c 'Agent-Video-Driver.SKILL'` 断言命中次数大于 0，防止子路径前缀丢失导致线上白屏
+
+`python-tests.yml` 的约定（改动前先读本节）：
+
+- 触发：推送到 `main` 与 PR 仅当改动落在 `agent-video-driver/scripts/**`, `agent-video-driver/references/**`, `agent-video-driver/templates/**`, `agent-video-driver/SKILL.md`, `tests/**`, `requirements.txt` 或工作流自身; Release 被 publish 时也运行
+- 权限只需 `contents: read`; `concurrency: python-tests` 且不取消进行中的运行; `timeout-minutes: 15`
+- Python 版本写 `3.13`, 与 `SKILL.md` 的 verified-on 基线一致; 依赖从根目录 `requirements.txt` 安装
+- 运行前安装系统依赖 `ffmpeg` 与 `fonts-noto-cjk`, 供 `check_env.py` 与 `fonts.py` 的字体探测; 缺必需字体时 `check_env.py` 退出码 1
+- 步骤：先 `python -m compileall -q agent-video-driver/scripts`, 再 `python -m pytest -q tests`
+- 与 `release-skill.yml` 相互独立：Release 打包不会等待本工作流完成, 不构成 Release 的强门禁
