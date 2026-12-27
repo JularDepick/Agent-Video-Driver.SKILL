@@ -1,7 +1,8 @@
 """生成段落统计与逐小节表(报告四数据源)。输出 analysis/sections.json 与 analysis/bar_table.md。"""
 import os, csv, json, numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-T8 = 0.276955; T0 = 0.0005; BAR = 8 * T8
+# 网格参数取自 analysis/grid.npz 键 t0, T8, 单位秒; 与文档口径保持一致
+T8 = 0.276955; T0 = 0.00043; BAR = 8 * T8
 def bt(b): return T0 + b * BAR
 with open(os.path.join(ROOT, 'analysis/beat_eighths.csv'), encoding='utf-8', newline='') as fp:
     rows = list(csv.DictReader(fp))

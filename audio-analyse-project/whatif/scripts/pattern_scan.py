@@ -1,5 +1,4 @@
 """Sample drum onset strength at eighth-note grid points and summarize patterns."""
-import os
 import sys
 from pathlib import Path
 

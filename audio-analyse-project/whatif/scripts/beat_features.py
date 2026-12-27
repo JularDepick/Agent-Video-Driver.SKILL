@@ -1,6 +1,5 @@
 """Per-eighth-note feature table and boundary detection. Writes analysis/beat_eighths.csv and analysis/rms10ms.npz."""
 import csv
-import os
 import sys
 from pathlib import Path
 

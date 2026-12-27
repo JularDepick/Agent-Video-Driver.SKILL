@@ -1,5 +1,4 @@
 """Precise BPM and beat phase fitting from precomputed flux features."""
-import os
 import sys
 from pathlib import Path
 

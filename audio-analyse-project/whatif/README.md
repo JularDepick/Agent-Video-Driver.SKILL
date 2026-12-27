@@ -81,7 +81,7 @@
 
 ```text
 whatif/
-├── .gitignore                 # 本工程忽略规则(音频副本, temp, release, 缓存)
+├── .gitignore                 # 本工程忽略规则(音频副本, temp, 缓存)
 ├── AGENTS.md                  # 开发协作守则, 第二部仅保留标题与迁移目标导读
 ├── AGENTS.project.md          # 迁移启用后的项目信息文档
 ├── README.md                  # 本文件
@@ -122,7 +122,6 @@ whatif/
 │   ├── structure_scan.py
 │   ├── build_report_data.py
 │   └── lint_docs.py
-├── release/                   # 可选打包输出(git 忽略)
 └── temp/                      # 可重建的 PCM 缓存与脚本运行中间产物(git 忽略)
 ```
 
@@ -148,7 +147,7 @@ whatif/
 
 ## 九、脚本与复现
 
-- 环境依赖: bash, ffmpeg 与 ffprobe, Python 3, numpy, scipy。
+- 环境依赖: bash, ffmpeg 与 ffprobe, Python 3, numpy, scipy。Windows 下经 Git Bash 或 WSL 执行 `.sh` 脚本; 原生 PowerShell 不能直接运行 bash 流水线。
 - 一键复现: 在 `whatif/` 根目录执行 `bash scripts/run_pipeline.sh`, 流程为解码规范 MP3 到 `temp/`, 计算音频特征与节拍网格并直接写入 `analysis/`, 生成 26 个子段统计与 108 行逐小节表, 最后执行文档校验; 逐小节表位于 `analysis/bar_table.md`, 逐段统计位于 `analysis/sections.json`。
 - 单独校验文档: 执行 `python3 scripts/lint_docs.py`, 检查范围包括五份报告, `AGENTS.project.md`, `README.md`, `scripts/README.md`。
 - 所有脚本按自身路径定位项目根目录, 只使用相对路径 [`../scripts/`](../scripts/README.md), `../.../templates/whatif/bgm/`, `temp/` 与 `analysis/`, 无硬编码绝对路径; 解码 PCM 缓存写入 `temp/`, 解析脚本生成的入库派生数据写入 `analysis/`。

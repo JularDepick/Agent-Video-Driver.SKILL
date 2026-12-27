@@ -1,6 +1,4 @@
 """Audio feature and tempo analysis. Writes analysis/features.npz and prints tempo candidates."""
-import json
-import os
 import sys
 from pathlib import Path
 

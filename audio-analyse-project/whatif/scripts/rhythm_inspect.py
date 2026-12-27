@@ -40,12 +40,13 @@ for name, env in [("kick", kick), ("snare", snare), ("hat", hat)]:
         m = (tt >= a) & (tt < b)
         print("  %d-%ds: " % (a, b) + " ".join("%.2f" % v for v in tt[m][:40]))
 
-period = 0.55379
+# 四分音符周期, 取自 analysis/grid.npz 键 T8 的 2 倍, 单位秒; 与文档口径一致
+period = 2 * 0.276955
 for name, env in [("kick", kick), ("snare", snare), ("hat", hat)]:
     tt, hh = peak_times(env, fps)
     tt2 = tt[(tt > 45) & (tt < 230)]
     h = phase_histogram(tt2, period)
-    print("\n[%s] 相位直方图(相对 0.5538s 周期, 24 格, 峰值格 %d/24):" % (name, int(np.argmax(h))))
+    print("\n[%s] 相位直方图(相对 0.55391s 周期, 24 格, 峰值格 %d/24):" % (name, int(np.argmax(h))))
     print("  " + " ".join(str(v) for v in h))
     h2 = phase_histogram(tt2, period / 2)
     print("  半周期(8分音符)直方图 峰值 %d/24: " % int(np.argmax(h2)) + " ".join(str(v) for v in h2))

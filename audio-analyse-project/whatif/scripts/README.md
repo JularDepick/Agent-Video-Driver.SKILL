@@ -11,6 +11,8 @@
 | Python 3 | 运行分析脚本 |
 | numpy, scipy | 浮点数组运算, STFT 与信号处理 |
 
+Windows 下经 Git Bash 或 WSL 执行 `.sh` 脚本; 原生 PowerShell 不能直接运行 bash 流水线。
+
 ## 二、一键复现
 
 ```bash

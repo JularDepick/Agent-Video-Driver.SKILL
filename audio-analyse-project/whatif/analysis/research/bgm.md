@@ -35,7 +35,7 @@
 
 - 速度与风格: Shazam 标注原版 BPM 127, 流派 Electronic; 抖音视频标签另使用 hardtekk, hardstyle, phonk, funk, 电子音乐推荐等说法。[工具事实]
   出处: https://www.shazam.com/song/1893440562/electrosouls
-  本地包络节拍分析 (scripts/tempo_fit.py, 结果见 temp/env.npz) 估出节拍约 108.34 BPM, 周期 0.554 秒; 该估值与降调/降速处理后的听感方向一致, 但不作版本判定依据。[工具事实]
+  早期包络节拍分析草稿 (scripts/tempo_fit.py, 结果见 analysis/env.npz) 估出节拍约 108.34 BPM, 四分周期约 0.554 秒; 正式拟合结果为 108.32 BPM, 四分周期 0.55391 秒; 早期估值仅作草稿记录, 与降调/降速处理后的听感方向一致, 不作版本判定依据。[工具事实]
   Shazam 记录过去 7 天用户最常识别的片段位于 00:35 附近。[工具事实]
   出处: https://www.shazam.com/song/1893440562/electrosouls
 

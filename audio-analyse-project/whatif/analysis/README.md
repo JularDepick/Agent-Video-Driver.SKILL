@@ -12,9 +12,9 @@
 | `bar_table.md` | `build_report_data.py` | 108 行 | 逐小节标注表, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 第五节 |
 | `section_table.md` | 报告整理中间稿 | 26 行 | 子段落总表, 对应 [卡点标注与分段](../docs/beat-annotations-and-segments.md) 的 3.2 节表格 |
 | `state_segments.json` | `events.py` | 365 段 | 状态段序列 `[起点 s, 终点 s, 状态名]`, 如 LOUD, QUIET, SILENCE |
-| `grid.npz` | `grid_fit.py` | 7 个数组 | 节拍网格参数与 867 个八分格序号与时间 |
+| `grid.npz` | `grid_fit.py` | 5 个数组 | 节拍网格参数与 867 个八分格序号与时间 |
 | `env.npz` | `tempo_fit.py` | 4 路包络 | 全频, 低频, 高频, 总包络与拟合速度, 周期, 相位 |
-| `features.npz` | `explore_audio.py` | 17 个数组 | 频带通量, 能量, 频谱质心, RMS 与帧率 |
+| `features.npz` | `explore_audio.py` | 18 个数组 | 频带通量, 能量, 频谱质心, RMS 与帧率 |
 | `onsets_hi.npz` | `rhythm_inspect.py` | 82,673 帧 | 底鼓, 军鼓, 踩镲三路高频瞬态包络 |
 | `eighth_drums.npz` | `pattern_scan.py` | 867 帧 | 逐八分格的底鼓, 军鼓, 踩镲判定结果 |
 | `subkick.npy` | `kick_pattern.py` | 867 项 | 逐八分格低频子带底鼓强度 |
@@ -42,6 +42,8 @@
 
 每条包含 `code` 子段编号, `name` 段落名, `macro` 所属宏观段, `bar_start` 与 `bar_end` 起止小节, `t0` 与 `t1` 起止秒, `dur` 时长, `mean_db` 平均电平 dBFS, `peak_db` 峰值 dBFS, `min_db` 最低 dBFS, `low_pct` 低频占比, `high_pct` 高频占比, `side` 侧向比, `bar_rms_db` 小节相对电平, `n_eighth` 包含的八分格数。
 
+- `n_eighth` 按半开时间窗口 (含 0.01 s 边界余量) 统计; 网格共 867 格, 其中 864 格对齐 108 个小节, 末尾 3 格为收尾静默格。末段 S26 的窗口纳入尾部 2 个静默格, 故各段 `n_eighth` 合计 866, 与 CSV 867 行相差 1, 属尾部边界取舍, 不影响段落电平与频段占比统计。
+
 ### 2.3 其他二进制数据
 
 | 文件 | 键与形状 | 说明 |
@@ -49,7 +51,7 @@
 | `grid.npz` | `t0` 标量, `T8` 标量, `k0` 标量, `ks` (867,), `ts` (867,) | 网格原点 0.00043 s, 八分周期 0.276955 s, 每格序号与时间 |
 | `rms10ms.npz` | `t` (24000,), `db` (24000,), `side` (24000,) | 10 ms 步长, `db` 为 dBFS, `side` 为侧向包络 |
 | `env.npz` | `env`, `env_bass`, `env_high`, `env_all` 各 (20665,), `bpm`, `period`, `ph_abs` 标量 | 特征帧率约 86.13 fps, 供速度拟合与相位核对 |
-| `features.npz` | 17 个键, 序列长度 (20665,) | 频带通量 `flux_*`, 频带能量 `be_*`, `energy_db`, `centroid`, `rms`, `t`, `fps` |
+| `features.npz` | 18 个键, 序列长度 (20665,) | 频带通量 `flux_*`, 频带能量 `be_*`, `energy_db`, `centroid`, `rms`, `t`, `fps` |
 | `onsets_hi.npz` | `kick`, `snare`, `hat` 各 (82673,), `fps` | 44.1 kHz 高时间分辨率瞬态包络, 供网格拟合 |
 | `eighth_drums.npz` | `k`, `t`, `kick`, `snare`, `hat` 各 (867,) | 逐八分格三路鼓点判定 |
 | `subkick.npy` | 形状 (867,) | 逐八分格低频底鼓强度, 由 `numpy.save` 直接输出 `.npy` |

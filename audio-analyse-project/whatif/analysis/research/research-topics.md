@@ -31,7 +31,7 @@
 | 版本体系 | EP《ELECTROSOULS (Versions)》共 6 版: ELECTROSOULS, (Slowed), (Ultra Slowed), (Sped Up), (Best Part), (Best Part Slowed); 平台归类纯音乐 | http://www2.kugou.kugou.com/yueku/v9/album/single/183639882-91.html |
 | 发行 | 2026-04-17, 厂牌 broke, 收录于 EP《ELECTROSOULS (Versions) - EP》 | https://www.shazam.com/song/1893440562/electrosouls ; https://www.last.fm/zh/music/HardX |
 | 速度与风格 | Shazam 标注原版 BPM 127, 流派 Electronic; 抖音标签另有 hardtekk, hardstyle, phonk, funk, 电子音乐推荐 | https://www.shazam.com/song/1893440562/electrosouls |
-| 本地资产 | agent-video-driver/templates/whatif/bgm/electrosouls.mp3: 时长 240.039 秒, 128 kbps, mp3, ID3v2.4; 标签 comment 字段含一条抖音 vid; 未写明版本 [事实]; 另有本地节拍分析估出约 108.34 BPM, 方向与降调处理一致, 不作版本判定 [事实+推断] | 本地 ffprobe 读取; 未修改文件 |
+| 本地资产 | agent-video-driver/templates/whatif/bgm/electrosouls.mp3: 时长 240.039 秒, 128 kbps, mp3, ID3v2.4; 标签 comment 字段含一条抖音 vid; 未写明版本 [事实]; 正式节拍拟合为 108.32 BPM, 四分周期 0.55391 秒, 早期草稿估值约 108.34 BPM, 方向与降调处理一致, 不作版本判定 [事实+推断] | 本地 ffprobe 读取; 未修改文件 |
 | 抖音切片时长 | 7718457815560129683 为 155.634 秒; 7718984668250457704 为 164.444 秒; 7721226679527679419 为 140.179 秒 | extract_video 返回 |
 
 补充 [事实]: Shazam 记录过去 7 天用户最常识别的片段位于 00:35 附近 (https://www.shazam.com/song/1893440562/electrosouls).
