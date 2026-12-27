@@ -21,7 +21,7 @@ whatif 预设把视觉锁定为"战略沙盘深色系示意版图", 把配乐默
 
 | 片段 | 路线 | 做法 | 片段路径 | 用户倾向 |
 |:---:|:---:|:---|:---:|:---:|
-| A (预设默认, 强制) | 模板自带 BGM | 直接用 `audio/bgm/electrosouls.mp3` (ELECTROSOULS 降速版, 108.31 BPM); 跑 `python scripts/beats.py audio/bgm/electrosouls.mp3 --json temp/beats.json`, 用 `cut_music.py --bars 22-48 -o audio/score.wav` 取默认 27 小节 (约 59.871 秒) | `audio/bgm/electrosouls.mp3` | |
+| A (预设默认, 强制) | 模板自带 BGM | 直接用 `audio/bgm/electrosouls.mp3` (ELECTROSOULS 降速版, 108.32 BPM); 跑 `python scripts/beats.py audio/bgm/electrosouls.mp3 --json temp/beats.json`, 用 `cut_music.py --bars 22-48 -o audio/score.wav` 取默认 27 小节 (约 59.82 秒) | `audio/bgm/electrosouls.mp3` | |
 | B | 用户自备额外音频 | 仅用户明确要求额外/替换音频时启用: 用户给音频后跑 `beats.py` | 用户文件 | |
 | C | 程序化合成 (旧配方) | 仅用户明确要求程序化原创配乐时启用: `scripts/music.py` + `arrange.txt` | 例 `temp/score_C.wav` | |
 
@@ -34,7 +34,7 @@ whatif 预设把视觉锁定为"战略沙盘深色系示意版图", 把配乐默
 
 | 项 | 具名路径 | 推荐 | 已确认值 |
 |:---:|:---:|:---:|:---:|
-| BPM | 模板 BGM 实测 / 用户指定 | 108.31 (ELECTROSOULS 降速版实测) | |
+| BPM | 模板 BGM 实测 / 用户指定 | 108.32 (ELECTROSOULS 降速版实测) | |
 | 电话 HUD 样式 | 圆点脉冲加转接文案 / 纯文本行 / 不要 HUD | 圆点脉冲加转接文案 (叠加在版图上) | |
 | 免责声明 | 片头角标加片尾声明卡加发布文案 / 片尾加文案 / 用户自拟 | 三处全上 | |
 | 确认模式 | 逐步确认 / 一次确认 / 放手一条龙 | 逐步确认 | |

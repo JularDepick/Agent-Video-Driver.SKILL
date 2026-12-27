@@ -69,8 +69,8 @@ def tval(name, fallback):
 
 # ----------------------------------------------------------------- 时间栅格与画幅 (回退值)
 # 画面切点必须与配乐切点完全一致, 两者都从这里取值; 回退值与本预设 theme.py 缺省一致
-BPM = 108.31
-DUR = 59.871
+BPM = 108.32
+DUR = 59.823
 FPS = 30
 # 画幅: 16:9 是 1920x1080, 9:16 是 1080x1920, 1:1 是 1080x1080, 也可以给自定义偶数宽高;
 # configure 覆盖 W/H 时数学原点 OX/OY 自动落到新画幅中点, 布局组件按短边比例重排
@@ -140,10 +140,10 @@ FONT_TITLE = tval("FONT_TITLE", "cnb")
 FONT_TEXT = tval("FONT_TEXT", "cnb")
 FONT_MONO = tval("FONT_MONO", "mono")
 FONT_MONO_REGULAR = tval("FONT_MONO_REGULAR", "monor")
-SIZE_SUB = tval("SIZE_SUB", 42)
-SIZE_EMPHASIS = tval("SIZE_EMPHASIS", 64)
-SIZE_CAPTION = tval("SIZE_CAPTION", 36)
-SIZE_NOTE = tval("SIZE_NOTE", 30)
+SIZE_SUB = tval("SIZE_SUB", 46)
+SIZE_EMPHASIS = tval("SIZE_EMPHASIS", 82)
+SIZE_CAPTION = tval("SIZE_CAPTION", 42)
+SIZE_NOTE = tval("SIZE_NOTE", 28)
 
 # ----------------------------------------------------------------- 身份与署名
 # 模板缺省不画署名; 用户要求署名时 (只在片尾卡出现) 从这里取文案, 不要另写一份
@@ -216,8 +216,8 @@ PHONE_META = tval("PHONE_META", "通话 00:12")
 CAPTION_TEXT = tval("CAPTION_TEXT", "议会只差最后一票")
 DISCLAIMER_LINES = tval("DISCLAIMER_LINES", [
     "本片为架空世界题材地图动画",
-    "片中国家组合, 外交对话, 议会票数与事件均为虚构, 不代表任何国家或机构的真实立场",
-    "地图, 旗帜, 标记与线路仅作剧情示意, 不作为现实疆界, 领土归属或军事部署依据",
+    "片中国家组合, 外交对话, 议会票数, 席位安排及事件均为虚构, 不代表任何国家或机构的真实立场",
+    "地图, 旗帜, 标记与线路仅作剧情示意, 不作为现实疆界, 领土归属或军事部署的依据",
 ])
 
 TAG_TEXT = tval("TAG_TEXT", "架空推演")

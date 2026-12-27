@@ -7,7 +7,7 @@
 
 - 一屏一句, 旁白字幕不超过 20 字; 电话对白每行不超过 12 字
 - 第一屏就是本期假设本身, 不加铺垫
-- 每屏最小时长 3 拍; 预设默认 108.31 BPM (模板自带 BGM ELECTROSOULS 降速版实测), 27 小节, 59.871 秒; 用户明确要求额外 BGM 时才以新音频的 `beats.py` 实测拍表为准
+- 每屏最小时长 3 拍; 预设默认 108.32 BPM (模板自带 BGM ELECTROSOULS 降速版实测), 27 小节, 59.82 秒; 用户明确要求额外 BGM 时才以新音频的 `beats.py` 实测拍表为准
 - 画面主体是示意版图沙盘逐国变色与线路/标记运动, 不是 PPT 卡片讲解; 除极短开场和片尾声明, 其余屏都必须让地图占据主舞台并叠加电话 HUD 与计数
 - 时间标记 (第 N 天, 差 N 票, 第 N 席) 只增不减, 全片至少三档数字
 - 最后一屏固定是免责声明卡, 其文案取 `theme.py` 的 DISCLAIMER, 不要改写成反问句
@@ -46,7 +46,7 @@
 ## 排程
 
 ```
-python scripts/timing.py script.md --bpm 108.31 --bars 27 --anchor 1:1 --anchor 10:13 --json temp/plan.json --md temp/plan.md
+python scripts/timing.py script.md --bpm 108.32 --bars 27 --anchor 1:1 --anchor 10:13 --json temp/plan.json --md temp/plan.md
 ```
 
 - 每一幕的首屏自动落在小节线上; 关键句 (版图剧变首屏, 票数反转屏, 悬念收尾屏) 用 `--anchor 屏号:小节号` 钉在实测能量变化最大的小节

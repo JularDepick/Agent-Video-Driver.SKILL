@@ -7,7 +7,7 @@
 
 - 一屏一句, 一屏只讲一个知识点的一步
 - 第二列中文主字幕不超过 20 字; 第三列英文副字幕为一句对应翻译, 不超过 60 个字母
-- 每屏最小时长 3 拍; 预设默认 112.89 BPM (模板自带 BGM We Never 实测), 整首约 75 小节, 159.895 秒; 改 BPM 或剪段时以 `beats.py` 实测拍表为准
+- 每屏最小时长 3 拍; 预设默认 112.91 BPM (模板自带 BGM We Never 实测), 整首 159.895 秒(分析按 76 个索引小节计, 末小节残段); 改 BPM 或剪段时以 `beats.py` 实测拍表为准
 - 第一屏就是问题或结论本身, 不做铺垫
 - 卡片类型只填一种: 标题卡 / 要点卡 / 图示卡 / 公式推演卡 / 对比卡 / 金句卡
 - 上屏文字集中成常量表过 `check_text.py`; 英文副字幕同样要过字形体检
@@ -44,7 +44,7 @@
 ## 排程
 
 ```
-python scripts/timing.py script.md --bpm 112.89 --bars 75 --anchor 1:4 --json temp/plan.json --md temp/plan.md
+python scripts/timing.py script.md --bpm 112.91 --bars 75 --anchor 1:4 --json temp/plan.json --md temp/plan.md
 ```
 
 - 每一幕的首屏会自动落在小节线上; 关键句用 `--anchor 屏号:小节号` 钉在实测能量变化最大的小节

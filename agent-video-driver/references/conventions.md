@@ -44,7 +44,8 @@
 | 阶段提示词 | 阶段名小写下划线加 `.md`, 放在 `prompts/` | `prompts/storyboard.md` |
 | 屏文案表 | 固定 `script.md` | `script.md` |
 | 分镜表 | 固定 `storyboard.md` | `storyboard.md` |
-| 风格牌面 | 固定 `STYLE.md`, 由 `style_lottery.py --write` 落盘 | `STYLE.md` |
+| 风格候选 | 三张候选落 `STYLE_candidates.md` (`style_lottery.py --pick 3 --write`) | `STYLE_candidates.md` |
+| 风格牌面 | 固定 `STYLE.md`, 用户挑定后由 `style_lottery.py --style <id> --write` 落盘 | `STYLE.md` |
 | 署名文件 | 固定 `credits.md` | `credits.md` |
 | 排程结果 | 固定 `plan.json` 与 `plan.md`, 放在 `temp/` | `temp/plan.json` |
 | 帧序列 | 前缀加五位序号 | `temp/frames_proj/n001200.png` |
