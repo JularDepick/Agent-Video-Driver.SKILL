@@ -2,7 +2,7 @@
 id: whatif
 name: 假如xxxx (架空地图推演)
 tagline: 竖屏架空世界地图推演短片: 强假设开场, 电话与外交对白, 版图逐国变色, 天数与票数计数, 悬念收尾加免责声明, 模板自带 BGM
-triggers: 假如, 假如xxxx, 架空, 地图推演, 版图, 地缘, 推演, whatif, what if, 架空世界
+triggers: 假如, 假如xxxx, 架空世界, 架空推演, 地图推演, 版图推演, 架空地图推演, whatif, what if
 aspect: 9:16
 fps: 30
 bpm: 108.31

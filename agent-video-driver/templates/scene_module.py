@@ -88,7 +88,8 @@ cv.configure(BPM=BPM, DUR=DUR, W=W, H=H, FPS=FPS,
              FRAMES=os.path.join("temp", "frames_" + FRAME_PREFIX))
 BEAT, BAR = cv.BEAT, cv.BAR
 
-SEG = [k * BAR for k in (0, 3, 7, 11, 15, 21, 27, 33, 38, 43, 45)]
+_BARS_FB = max(1, int(round(DUR / BAR)))
+SEG = [k * BAR for k in (0, 3, 7, 11, 15, 21, 27, 33, 38, 43, _BARS_FB)]
 # 切点栅格优先取 theme.py, 取不到才用上面这份示例
 SEG = [float(v) for v in tval("SEG", SEG)]
 CUTS = SEG[1:]
@@ -99,11 +100,13 @@ PLAN = os.path.join("temp", "plan.json")
 # 可选的音频包络: 由 scripts/audio_env.py 导出, 元素取它可以跟着音乐实际强弱起伏, 而不是只跟拍号.
 # 没有这个文件 (或还没导出) 时 ENV 为 None, 所有取用点都要先判空.
 # 包络是按帧索引的, 帧率必须与导出时一致: check_fps 会核对并直接报错, 不会悄悄错位.
+# 只收窄到导入/解码/参数类异常; 其余异常照常抛出, 不在此处静默吞掉.
 try:
     import audio_env
     ENV = audio_env.Env.load(os.path.join("temp", "score_env.npz"))
     ENV.check_fps(cv.FPS)
-except Exception:
+except (OSError, ImportError, ValueError, KeyError, TypeError) as exc:
+    print("[警告] 音频包络未加载, 元素不随包络起伏: %s" % exc, flush=True)
     ENV = None
 
 # 并行渲染进程数的内置回退规则: clamp(floor(逻辑核数 / WORKERS_DIV), 1, WORKERS_MAX)
@@ -246,7 +249,26 @@ def s_chart(c, t):
     caption(c, lb, 8.0, "结论写这里", TXT, SIZE_CAPTION, y=884)
 
 
-SCENES = [s_title, s_chart, s_chart]
+def s_final(c, t):
+    """结语卡: 第三幕独立收尾屏, 落结论主句与一句收束; 不复用第二幕要点卡/图表卡版式"""
+    k = act_of(t)
+    u = t - SEG_OF[k]
+    lb = u / BEAT
+    cv.motes(c, t, 0.7)
+    cv.section(c, t, "03", "结语", "takeaway", ACC, appear=SEG_OF[k])
+    a = cv.beat_on(lb, 1.0, 0.7)
+    if a > 0:
+        size = cv.fit_size("结论主句写这里", cv.W * 0.66, kind=FONT_TITLE)
+        c.text_cap((cv.W / 2, cv.H * 0.44), "结论主句写这里", size, TXT, a, cap="center",
+                   halign="m", kind=FONT_TITLE)
+    b = cv.beat_on(lb, 3.0, 0.7)
+    if b > 0:
+        c.text((cv.W / 2, cv.H * 0.60), "一句收束的短句", SIZE_SUB, ACC, b * 0.95,
+               anchor="mm", kind=FONT_TEXT)
+    caption(c, lb, 5.0, "收束字幕", DIM, SIZE_NOTE, y=cv.H * 0.80)
+
+
+SCENES = [s_title, s_chart, s_final]
 
 
 def act_of(t):

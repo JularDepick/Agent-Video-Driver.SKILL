@@ -44,7 +44,7 @@
 ## 排程
 
 ```
-python scripts/timing.py script.md --bpm 100 --bars 45 --anchor 1:4 --json temp/plan.json --md temp/plan.md
+python scripts/timing.py script.md --bpm 112.89 --bars 75 --anchor 1:4 --json temp/plan.json --md temp/plan.md
 ```
 
 - 每一幕的首屏会自动落在小节线上; 关键句用 `--anchor 屏号:小节号` 钉在实测能量变化最大的小节

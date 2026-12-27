@@ -49,6 +49,7 @@ TRACK_TITLE = 0.0
 TRACK_CAPTION = 0.0
 
 # ----------------------------------------------------------------- 段落与幕表 (锚点行)
-SEG = [k * BAR for k in (0, 4, 8, 12)]
+# SEG 末项由 BARS 派生, 等于片尾, 不与 DUR/BPM 脱节.
+SEG = [k * BAR for k in (0, 4, 8, 12, BARS)]
 SEG_OF_DEMO = [0.0, SEG[1], SEG[2], DUR]
 SCREEN_COUNT = [1, 1, 1]

@@ -148,8 +148,8 @@ python scripts/gif_preview.py temp/frames_proj --from 900 --to 1200 --every 3 --
 做法是给每条规则留一个已知违反用例:
 
 - 版面: 故意把两块文字挪到互相压字的位置, 确认 `check_layout.py` 报硬撞
-- 层级: 故意把连线画在端点之上, 确认像素统计报出来
-- 流向: 故意把虚线相位符号写反, 确认 `offset=0` 与 `offset=6` 的段首比较报出来
+- 层级: 连线压端点这类层级缺陷当前没有自动统计手段, 人工对照字符图与端点位置核对, 不纳入负向对照
+- 流向: 虚线相位方向当前没有自动检测器, 人工比对 `offset=0` 与 `offset=6` 时段首位置是否沿路径正方向前进
 - 墨迹: 故意留一块画了底色但没填字的面板, 确认覆盖率检查报空面板
 
 负向对照跑通之后再清掉违反项. 这条纪律比任何一条具体检查都值钱: 探测器本身失效是唯一一种"查了等于没查"的失效.
@@ -255,8 +255,8 @@ python scripts/psnr_check.py --frames temp/frames_proj --video out/成片.mp4 --
 ffmpeg -framerate 30 -i temp\frames\n%05d.png -i temp\video_only.mp4 -lavfi "[0:v][1:v]psnr" -f null -
 ```
 
-判据: `average` 高于 45dB 为视觉无损, 低于 40dB 说明 CRF 给大了或码率被压狠了.
-本次 108s 片实测 53.7dB.
+判据: `average` 高于 45dB 为视觉无损, 低于 40dB 说明 CRF 给大了或码率被压狠了. 两条编码路线 (assemble.ps1, assemble_core.py) 质检到 PSNR 低于下限时退出 11.
+本次旧参考片实测 53.7dB.
 
 ### 色彩标签与音画等长 (编码命令必须显式写出来)
 
@@ -336,7 +336,7 @@ python scripts/bench_encode.py --frames temp/frames_proj --count 240            
 ffmpeg -i <成片> -map 0:a -af ebur128=peak=true -f null -
 ```
 
-判据: 集成响度 I 在 **-16 到 -14 LUFS** (验收区间), 真峰值 TPK 不高于 -1.0 dBFS, LRA 在 3 到 8 LU.
+判据: 集成响度 I 在 **-16 到 -14 LUFS** (验收区间), 真峰值 TPK 不高于 -1.0 dBTP. LRA 仅作展示参考, 3 到 8 LU 是常见听感区间, 不参与合格判定. 两条编码路线质检到响度出界退出 10.
 
 编码时的**目标点**是 -15 LUFS (脚本 `--lufs` 的缺省值, 取区间中值), 它与验收区间不是同一件事: 单遍 loudnorm 按目标点归一后仍会过冲, 实测目标 -15 时成片落在 -13.7, 已经冲出区间上沿. 要落在区间内就开精确响度闭环 (`--exact-loudness`), 它量测后按差值补精确增益再加限幅, 不重渲画面.
 
@@ -349,16 +349,21 @@ ffmpeg -i <成片> -map 0:a -af ebur128=peak=true -f null -
 - 要读的是 `True peak` 那一行, 不是 `Peak` 那一行. `Peak` 是采样峰值, 只保证采样点不超; AAC 是有损编码, 重建波形的采样间峰值可以超过原采样点
 - 实测同一段瞬态密集的素材 (底鼓加冲击加刷子) 编解码一趟涨 3.2dB: 波形真峰 -2.5 dBTP, 256k 的 AAC 解码回来量到 +0.72 dBFS, 已经削波
 - 因此音轨码率取 384k, 不要用 256k; 各档实测解码真峰为 256k 加 0.72, 384k 减 2.20, 512k 减 2.38
-- `scripts/assemble.ps1` 已按这条实现: 从成片解码回来量真峰, 超过 `-TruePeakCeiling` (缺省 -1.0 dBFS) 判不合格并退出 5
+- `scripts/assemble.ps1` 已按这条实现: 从成片解码回来量真峰, 超过 `-TruePeakCeiling` (缺省 -1.0 dBTP) 判不合格并退出 5
 - 写盘前的配乐也要先压住真峰, 方法见 `audio-engine.md` 的混音与母带
 
-实测对照 (单遍 loudnorm 路线, 未开精确闭环): 诺奖片 -13.7 LUFS / -1.5 dBFS / LRA 5.0 LU. 注意 -13.7 已冲出验收区间上沿 -14, 是"单遍过冲"的证据, 不是合格样本; 开精确闭环后同一条片子落在区间内.
+实测对照 (单遍 loudnorm 路线, 未开精确闭环): 诺奖片 -13.7 LUFS / -1.5 dBTP / LRA 5.0 LU (LRA 仅展示, 不作合格判定). 注意 -13.7 已冲出验收区间上沿 -14, 是"单遍过冲"的证据, 不是合格样本; 开精确闭环后同一条片子落在区间内.
 
 ## 六, 音频内部平衡
 
-`python scripts/check_audio.py <wav> <BPM>`, 判据见 `audio-engine.md` 的客观判据表.
-调参迭代时用 `--quick` 只跑拍点与折叠包络两项主判据, 用 `--from/--to` 只量一段, 不必每次量全片.
-拍点峰值比的判据按引擎分档: 管弦乐看 1.3, 键盘与电子看 1.8, `--engine` 决定用哪一档.
+`check_audio.py` 只判响度, 真峰与削波: 集成响度落在 -16 到 -14 LUFS, 真峰不高于 -1.0 dBTP, 削波样本为 0; LRA 仅作展示, 不参与判定. 判不合格退出 1, 缺 ffmpeg/ffprobe, 文件读不了或量测不完整退出 2.
+
+```
+python scripts/check_audio.py <wav>
+python scripts/check_audio.py <wav> --from 120 --to 180
+```
+
+引擎内部平衡指标 (拍点峰值比, 折叠包络起伏, 频段占比, 谱心) 是两套引擎的设计目标, 判据见 `audio-engine.md` 的客观判据表; 调参时对照引擎自身输出与 `audio_env.py` 的量测结果核对, 不由 `check_audio.py` 下判. 拍点峰值比按引擎分档: 管弦乐看 1.3, 键盘与电子看 1.8.
 
 ## 六之二, 声音层与锚点的独立验证
 
@@ -374,7 +379,7 @@ ffmpeg -i <成片> -map 0:a -af ebur128=peak=true -f null -
 
 包络文件另有一条硬约束: 它是按帧索引的, **帧率必须与画面一致**. 取用时 `audio_env.Env.load(...).check_fps(FPS)` 会核对, 不一致直接报错; 改帧率必须重跑导出, 只重渲画面而配乐没变则不必重跑.
 
-混入音效轨之后, 响度与拍点能量比都要重量一次: 集成响度仍要在 -16 到 -14 LUFS, 真峰值不高于 -1.0 dBFS, 且拍上/拍间能量比会被转场音效抬高, 要重新对照本节的音频判据表.
+混入音效轨之后, 响度, 真峰与削波都要重量一次: 集成响度仍要在 -16 到 -14 LUFS, 真峰值不高于 -1.0 dBTP; 拍上/拍间能量比会被转场音效抬高, 要重新对照本节的引擎内部平衡判据.
 
 ## 七, 时长与流信息
 
@@ -442,7 +447,7 @@ ffmpeg -i out\成片.mp4 -vf "blackdetect=d=0.1:pix_th=0.10" -an -f null -
 | 画质 | PSNR | 高于 45dB, 且源帧与成片逐帧对应 (改过的批次已用 `--redo` 重编) |
 | 分批完整 | 分批路线的状态 JSON 与 ffprobe | 各批状态均为 done, 成片帧数等于源帧数 |
 | 响度 | ebur128 | -16 到 -14 LUFS |
-| 音频平衡 | check_audio | 各项达标 |
+| 音频平衡 | `check_audio.py` 加引擎内部平衡对照 | 响度/真峰/削波达标; 折叠包络起伏大于 0.35, 拍点峰值比达到本引擎那一档 (管弦乐 1.3, 键盘与电子 1.8) |
 | 色彩标签 | 成片回读 `color_space` `color_primaries` `color_transfer` | 三个都是 bt709, 且 `color_range` 是 tv |
 | 音画等长 | 成片两条流的 duration | 相差不超过一帧 |
 | 能播 | `ffmpeg -v error -i 成片 -f null -` | 退出码 0 且无任何输出 |

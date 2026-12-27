@@ -1,47 +1,77 @@
-# Vibe 知识大赏原版经典 BGM 逐小节意图表 (108 秒, 100 BPM, 45 小节)
-# 一小节一行, 名字见 audio.md; 改行数必须等于 ceil(DUR / 2.4)
-blank   # 01 第 1 小节: 留白, 只落极弱 pad
-intro   # 02 第 2 小节: 引子
-intro   # 03 第 3 小节: 引子
-bed     # 04 第 4 小节: 切点 7.2s, 铺垫
+# Vibe 知识大赏 BGM 逐小节意图表 (159.895 秒, 112.89 BPM, 75 小节)
+# 一小节一行, 名字见 audio.md; 行数必须等于 BARS (片长对应的整小节数), 不得少于小节数
+blank   # 01 第 1 小节
+intro   # 02 第 2 小节
+intro   # 03 第 3 小节
+bed     # 04 第 4 小节
 bed     # 05 第 5 小节
-drive   # 06 第 6 小节: 推进
+drive   # 06 第 6 小节
 drive   # 07 第 7 小节
-full    # 08 第 8 小节: 切点 16.8s, 全奏
+full    # 08 第 8 小节
 drive   # 09 第 9 小节
 drive   # 10 第 10 小节
-rise    # 11 第 11 小节: 起势
-full    # 12 第 12 小节: 切点 26.4s, 全奏
+rise    # 11 第 11 小节
+full    # 12 第 12 小节
 full    # 13 第 13 小节
-break   # 14 第 14 小节: 抽鼓
+break   # 14 第 14 小节
 drive   # 15 第 15 小节
-full    # 16 第 16 小节: 切点 36.0s, 全奏
+full    # 16 第 16 小节
 drive   # 17 第 17 小节
 full    # 18 第 18 小节
 break   # 19 第 19 小节
 drive   # 20 第 20 小节
 rise    # 21 第 21 小节
-full    # 22 第 22 小节: 切点 50.4s, 全奏
+full    # 22 第 22 小节
 full    # 23 第 23 小节
 drive   # 24 第 24 小节
 break   # 25 第 25 小节
 drive   # 26 第 26 小节
 full    # 27 第 27 小节
-full    # 28 第 28 小节: 切点 64.8s, 全奏
+full    # 28 第 28 小节
 drive   # 29 第 29 小节
 break   # 30 第 30 小节
 drive   # 31 第 31 小节
 rise    # 32 第 32 小节
 full    # 33 第 33 小节
-full    # 34 第 34 小节: 切点 79.2s, 全奏
+full    # 34 第 34 小节
 full    # 35 第 35 小节
 break   # 36 第 36 小节
 drive   # 37 第 37 小节
-fall    # 38 第 38 小节: 回落
-drive   # 39 第 39 小节: 切点 91.2s, 推进
+fall    # 38 第 38 小节
+drive   # 39 第 39 小节
 full    # 40 第 40 小节
 full    # 41 第 41 小节
-out     # 42 第 42 小节: 收束
-tail    # 43 第 43 小节: 尾音
-tail    # 44 第 44 小节: 切点 103.2s, 尾音
-tail    # 45 第 45 小节: 尾音收干净
+out     # 42 第 42 小节
+tail    # 43 第 43 小节
+tail    # 44 第 44 小节
+tail    # 45 第 45 小节
+bed     # 46 第 46 小节
+drive   # 47 第 47 小节
+drive   # 48 第 48 小节
+full    # 49 第 49 小节
+full    # 50 第 50 小节
+break   # 51 第 51 小节
+drive   # 52 第 52 小节
+rise    # 53 第 53 小节
+full    # 54 第 54 小节
+full    # 55 第 55 小节
+drive   # 56 第 56 小节
+full    # 57 第 57 小节
+rise    # 58 第 58 小节
+full    # 59 第 59 小节
+full    # 60 第 60 小节
+break   # 61 第 61 小节
+drive   # 62 第 62 小节
+break   # 63 第 63 小节
+drive   # 64 第 64 小节
+fall    # 65 第 65 小节
+drive   # 66 第 66 小节
+full    # 67 第 67 小节
+full    # 68 第 68 小节
+out     # 69 第 69 小节
+tail    # 70 第 70 小节
+tail    # 71 第 71 小节
+tail    # 72 第 72 小节
+tail    # 73 第 73 小节
+tail    # 74 第 74 小节
+tail    # 75 第 75 小节

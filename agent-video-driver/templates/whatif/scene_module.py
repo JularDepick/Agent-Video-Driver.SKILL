@@ -68,15 +68,15 @@ def tval(name, fallback):
 
 
 # ----------------------------------------------------------------- 时间栅格与画幅 (回退值)
-# 画面切点必须与配乐切点完全一致, 两者都从这里取值
-BPM = 100.0
-DUR = 108.0
+# 画面切点必须与配乐切点完全一致, 两者都从这里取值; 回退值与本预设 theme.py 缺省一致
+BPM = 108.31
+DUR = 59.871
 FPS = 30
 # 画幅: 16:9 是 1920x1080, 9:16 是 1080x1920, 1:1 是 1080x1080, 也可以给自定义偶数宽高;
 # configure 覆盖 W/H 时数学原点 OX/OY 自动落到新画幅中点, 布局组件按短边比例重排
-W, H = 1920, 1080
+W, H = 1080, 1920
 # 帧序列目录是 temp/frames_<前缀>
-FRAME_PREFIX = "proj"
+FRAME_PREFIX = "whatif"
 # theme.py 存在时, 下面这批同名常量覆盖上面的回退值
 BPM = tval("BPM", BPM)
 DUR = tval("DUR", DUR)
@@ -88,7 +88,9 @@ cv.configure(BPM=BPM, DUR=DUR, W=W, H=H, FPS=FPS,
              FRAMES=os.path.join("temp", "frames_" + FRAME_PREFIX))
 BEAT, BAR = cv.BEAT, cv.BAR
 
-SEG = [k * BAR for k in (0, 3, 7, 11, 15, 21, 27, 33, 38, 43, 45)]
+# 切点栅格小节数回退值, 与 theme.py 的 SEG 小节口径一致; 末小节由片长派生
+_BARS_FB = max(1, int(round(DUR / BAR)))
+SEG = [k * BAR for k in (0, 8, 16, _BARS_FB)]
 # 切点栅格优先取 theme.py, 取不到才用上面这份示例
 SEG = [float(v) for v in tval("SEG", SEG)]
 CUTS = SEG[1:]
@@ -99,11 +101,13 @@ PLAN = os.path.join("temp", "plan.json")
 # 可选的音频包络: 由 scripts/audio_env.py 导出, 元素取它可以跟着音乐实际强弱起伏, 而不是只跟拍号.
 # 没有这个文件 (或还没导出) 时 ENV 为 None, 所有取用点都要先判空.
 # 包络是按帧索引的, 帧率必须与导出时一致: check_fps 会核对并直接报错, 不会悄悄错位.
+# 只收窄到导入/解码/参数类异常; 其余异常照常抛出, 不在此处静默吞掉.
 try:
     import audio_env
     ENV = audio_env.Env.load(os.path.join("temp", "score_env.npz"))
     ENV.check_fps(cv.FPS)
-except Exception:
+except (OSError, ImportError, ValueError, KeyError, TypeError) as exc:
+    print("[警告] 音频包络未加载, 元素不随包络起伏: %s" % exc, flush=True)
     ENV = None
 
 # 并行渲染进程数的内置回退规则: clamp(floor(逻辑核数 / WORKERS_DIV), 1, WORKERS_MAX)
@@ -122,13 +126,13 @@ SCREEN_COUNT = [1, 2, 1]
 SCREEN_COUNT = [max(1, int(v)) for v in tval("SCREEN_COUNT", SCREEN_COUNT)]
 
 # ----------------------------------------------------------------- 调色板
-# 换风格只改 theme.py 的色板段, 这里只是没有 theme.py 时的占位回退 (不绑定任何预设); 风格库见 references/styles.md
-ACC = tval("ACCENT_1", cv.CYAN)
-ACC2 = tval("ACCENT_2", cv.AMBER)
-ACC3 = tval("ACCENT_3", cv.GREEN)
-ACC4 = tval("ACCENT_4", cv.PINK)
-TXT = tval("TEXT", cv.WHITE)
-DIM = tval("TEXT_DIM", cv.DIM)
+# 回退色板与本预设 theme.py 战略沙盘色板一致; 换风格只改 theme.py 的色板段
+ACC = tval("ACCENT_1", (232, 190, 92))
+ACC2 = tval("ACCENT_2", (86, 196, 232))
+ACC3 = tval("ACCENT_3", (94, 220, 150))
+ACC4 = tval("ACCENT_4", (236, 92, 84))
+TXT = tval("TEXT", (238, 240, 242))
+DIM = tval("TEXT_DIM", (138, 148, 162))
 
 # ----------------------------------------------------------------- 字体与字号
 # 字体键必须存在于 scripts/canvas.py 的 FONT_PATH 表; 没有 theme.py 时用这批回退键与回退字号
@@ -151,9 +155,9 @@ BYLINE = tval("BYLINE", "")
 
 def setup():
     cv.ensure_bg(force=True,
-                 top=tval("BG_TOP", (9, 17, 35)),
-                 bot=tval("BG_BOT", (2, 4, 9)),
-                 light=tval("BG_LIGHT", (8, 19, 38)))
+                 top=tval("BG_TOP", (12, 16, 24)),
+                 bot=tval("BG_BOT", (3, 5, 9)),
+                 light=tval("BG_LIGHT", (18, 24, 36)))
 
 
 def load_plan(path=None):
@@ -203,14 +207,18 @@ LAND = {
 }
 BLOC_NAMES = {"north": "北欧", "west": "西欧", "east": "东欧", "sea": "海域"}
 CAPITALS = {"west": (0.30, 0.44), "east": (0.72, 0.40), "north": (0.52, 0.15)}
-HYPOTHESIS = "假如整个欧洲突然统一成一个国家"
-SUBTITLE = "一夜之间, 边界从地图上消失"
-DAY_TEXT = "第 22 天"
-PHONE_TO = "已转接至布鲁塞尔"
-PHONE_META = "通话 00:12"
-CAPTION_TEXT = "议会只差最后一票"
-DISCLAIMER_LINES = ["本片为架空世界题材地图推演", "片中国家, 对话, 票数与事件均为虚构", "地图与标记仅作剧情示意"]
-
+# 每期可变文案一律从 theme.py 取, 下面回退值与 theme.py 缺省一致, 不在场景模块另写硬编码
+HYPOTHESIS = tval("HYPOTHESIS", "假如整个欧洲突然统一成一个国家")
+SUBTITLE = tval("SUBTITLE", "一夜之间, 边界从地图上消失")
+DAY_TEXT = tval("DAY_TEXT", "第 22 天")
+PHONE_TO = tval("PHONE_TO", "已转接至布鲁塞尔")
+PHONE_META = tval("PHONE_META", "通话 00:12")
+CAPTION_TEXT = tval("CAPTION_TEXT", "议会只差最后一票")
+DISCLAIMER_LINES = tval("DISCLAIMER_LINES", [
+    "本片为架空世界题材地图动画",
+    "片中国家组合, 外交对话, 议会票数与事件均为虚构, 不代表任何国家或机构的真实立场",
+    "地图, 旗帜, 标记与线路仅作剧情示意, 不作为现实疆界, 领土归属或军事部署依据",
+])
 
 TAG_TEXT = tval("TAG_TEXT", "架空推演")
 
@@ -264,7 +272,7 @@ def s_title(c, t):
 
 
 def s_chart(c, t):
-    """版图推演舞台: 本幕 2 屏, 第 1 屏是地图推演, 第 2 屏是免责声明卡"""
+    """版图推演舞台: 本幕 2 屏, 第 1 屏是地图推演首态, 第 2 屏是推进后态; 免责声明卡由第三幕 s_disclaimer 负责"""
     k = act_of(t)
     u = t - SEG_OF[k]
     lb = u / BEAT
@@ -277,9 +285,6 @@ def s_chart(c, t):
                 fill=ACC, falpha=0.14 * tag, outline=ACC, ow=1.4, oalpha=0.85 * tag)
         c.text((cv.W - cv.margin_px() - tw * 0.5, cv.H * 0.036 + 23), TAG_TEXT, SIZE_NOTE - 4, ACC, tag,
                anchor="mm", kind=FONT_MONO)
-    if sub(t) == 1:
-        _disclaimer_card(c, lb)
-        return
     cv.section(c, t, "01", "版图推演", "架空示意 · 非真实疆界", ACC, appear=SEG_OF[k])
     rect = _map_rect()
     x0, y0, x1, y1 = rect
@@ -343,7 +348,7 @@ def s_chart(c, t):
     caption(c, lb, 8.0, CAPTION_TEXT, TXT, SIZE_CAPTION, y=cv.H * 0.86)
     ca2 = cv.beat_on(lb, 1.0, 0.8)
     if ca2 > 0:
-        c.text((cv.W * 0.5, cv.H * 0.93), "本片为架空世界题材地图推演, 剧情纯属虚构", SIZE_NOTE - 6, DIM,
+        c.text((cv.W * 0.5, cv.H * 0.93), DISCLAIMER_LINES[0], SIZE_NOTE - 6, DIM,
                0.85 * ca2, anchor="mm", kind=FONT_TEXT)
 
 
@@ -367,7 +372,15 @@ def _disclaimer_card(c, lb):
         c.text((cv.W * 0.5, cv.H * 0.635), "下期假设, 评论区见", SIZE_NOTE + 2, DIM, 0.9 * b, anchor="mm", kind=FONT_TEXT)
 
 
-SCENES = [s_title, s_chart, s_chart]
+def s_disclaimer(c, t):
+    """第三幕免责声明卡: 兜底配置下第三幕固定落这一屏, 声明文案取 theme.py 的 DISCLAIMER_LINES"""
+    k = act_of(t)
+    u = t - SEG_OF[k]
+    lb = u / BEAT
+    _disclaimer_card(c, lb)
+
+
+SCENES = [s_title, s_chart, s_disclaimer]
 
 
 def act_of(t):

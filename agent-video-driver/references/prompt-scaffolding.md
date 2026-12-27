@@ -17,7 +17,7 @@
 |:---:|:---:|
 | 主题 | 一句话说清这条片讲的是什么 |
 | 受众 | 谁会看, 他们预先知道多少 |
-| 看完记住什么 | 一句话的收货, 后面所有取舍向它对齐 |
+| 看完记住什么 | 一句话的看完记住什么, 后面所有取舍向它对齐 |
 | 时长与画幅 | 例 90.000s, 30fps, 1920x1080, 横屏; 命中预设时取 preset.md 的默认值并标注来源 |
 | 配乐 | 音色取向, BPM, 起拍位置, 是否无人声 |
 | 用户喜欢什么 | 用户点名过的参考片, 风格, 元素 |
@@ -124,10 +124,10 @@
 <role>编曲, 最在意拍点能不能听出来, 全片有没有层次, 以及不刺耳.</role>
 <context>见 brief 的配乐取向; 拍表与切点见 temp/plan.json; 三层声音见 storyboard.md 的声音设计一节.</context>
 <task>产出 audio/score.wav 与 temp/score_env.npz; 逐小节意图表写成 --arrange 参数; 拟音按 cue 表跑出 audio/sfx.wav; 汇报里给实测值.</task>
-<specs>时长与 BPM 取 plan.json; 集成响度 -16 到 -14 LUFS; 真峰不高于 -1.0 dBFS; 音轨 AAC 384k; 噪声 whoosh 不超过 2 次.</specs>
+<specs>时长与 BPM 取 plan.json; 集成响度 -16 到 -14 LUFS; 真峰不高于 -1.0 dBTP; 音轨 AAC 384k; 噪声 whoosh 不超过 2 次.</specs>
 <style>一小节一行意图表 (blank, intro, bed, drive, full, break, fall, rise, out, tail); 关键句锚点先用 audio_env.py 的 --anchors 量出来再钉; 约一半切点不放音效.</style>
 <avoid>不要全片一套配器跑到底; 不要用噪声 whoosh 做转场; 不要让持续声部盖住拍点.</avoid>
-<check>check_audio.py 的拍点能量比与频段占比是否达标; RMS 起伏倍数是否大于 2.0 且折叠包络起伏大于 0.35; 最长两段留白是否都不低于 6 秒; 锚点小节是否落在实测变化量前列.</check>
+<check>check_audio.py 判定集成响度, 真峰与削波是否达标; 对照引擎内部平衡判据核对拍点能量比与频段占比; RMS 起伏倍数是否大于 2.0 且折叠包络起伏大于 0.35; 最长两段留白是否都不低于 6 秒; 锚点小节是否落在实测变化量前列.</check>
 ```
 
 两份样例的共同点: `task` 只写路径与字段, 不重复模板表头; `check` 每条都能回答是或否; `style` 与 `avoid` 都落在可判定的对象上.

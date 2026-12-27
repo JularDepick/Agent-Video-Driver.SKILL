@@ -63,7 +63,7 @@
 - 注释一律独立成行, 不用行尾注释
 - 不使用 emoji, 不留无意义的连续空白
 - 同一个问题多次修复失败时, 先完整读完相关代码再动手
-- 文件编码: `.py` 与 `.md` 一律 UTF-8 不带 BOM; **含中文的 `.ps1` 必须 UTF-8 带 BOM**, 否则 Windows PowerShell 5.1 会按 GBK 解码, 中文变乱码并吞掉换行导致解析失败, 原因见 `pitfalls.md`
+- 文件编码: `.py` 与 `.md` 一律 UTF-8 不带 BOM; **含中文的 `.ps1` 必须带 BOM**, 否则 Windows PowerShell 5.1 会按 GBK 解码, 中文变乱码并吞掉换行导致解析失败. 本仓库 `assemble.ps1` 实测首字节 `FF FE`, 即 UTF-16 LE 带 BOM; 新建含中文脚本可选 UTF-8 带 BOM 或 UTF-16 LE 带 BOM, 交付前按文件头核对编码, 原因见 `pitfalls.md`
 - `.py` 的 `print` 到 GBK 控制台时可能抛 `UnicodeEncodeError` 把脚本打断 (例如要打的内容里有别的进程留下的替换字符); 脚本开头把输出流的错误降级: `sys.stdout.reconfigure(errors="replace")`, 读到子进程输出时同时给 `encoding="utf-8"` 与子进程环境的 `PYTHONIOENCODING=utf-8`
 - PowerShell 脚本调用一律用 `-File`, 不要用 `-Command "& ..."`, 后者会吞掉脚本退出码, 而安全门正是靠退出码表达状态的
 - 调用 `.ps1` 一律写成 `powershell -ExecutionPolicy Bypass -File <脚本> <参数>`: 只写 `powershell -File` 会在默认执行策略下被拦下 (报 `is not digitally signed`), `pwsh` 在只装了 Windows PowerShell 5.1 的机器上根本不存在, 两种都要能跑
@@ -86,7 +86,7 @@
 
 ## 文档规范
 
-- 中文文档标点使用半角 `(),:;`, 不使用 `。、` 与中文引号
+- 中文文档标点: 括号, 逗号, 分号使用半角 `(),;`; 顿号, 句号与中文引号保留原中文字符 `、。""`
 - 不使用 emoji
 - 表格用 `|:---:|` 居中
 - 目录结构用代码块包裹的树形字符表达

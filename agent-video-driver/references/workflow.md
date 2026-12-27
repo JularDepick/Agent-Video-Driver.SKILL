@@ -36,8 +36,8 @@
 - 沙箱限制提示: multiprocessing 命名管道, 子进程 Wait-Process
 - 渲染路线可用性: Python 子进程管道能力, 以及浏览器能否启动
 
-探测不过关就不要往下走, 把缺失项和影响告诉用户让他决策.
-浏览器不可启动时画面只能走 Python + Pillow 路线, 这是本技能的默认路线, 不影响交付.
+必需项缺失时脚本退出 1, 不要往下走, 把缺失项和影响告诉用户让他决策.
+浏览器与硬件编码是可选项, 不可用不拦工; 浏览器不可启动时画面只能走 Python + Pillow 路线, 这是本技能的默认路线, 不影响交付.
 
 产出物: 一份探测报告, 缺失项与影响清单.
 
@@ -50,7 +50,7 @@
 
 确认单分三张, 在需要答案的那一刻问, 不要一次问完:
 
-- 立项单 (`templates/requirements.md` 复制为 `prompts/requirements.md`) 在阶段 0 之前与代价披露同一次问: 主题, 受众, 收货, 必现与必不现的词, 自备素材, 时长档位, 画幅, 帧率, 分批, 署名, 命名, 输出目录; 每项给 2 到 4 条具名路径加一条推荐, 用户说"全按推荐"时把实际取到的值列出来
+- 立项单 (`templates/requirements.md` 复制为 `prompts/requirements.md`) 在阶段 0 之前与代价披露同一次问: 主题, 受众, 看完记住什么, 必现与必不现的词, 自备素材, 时长档位, 画幅, 帧率, 是否分批, 作者署名, 交付文件命名, 输出目录, 交付形态, 交付语言, 附加交付物, 品牌三问, 第 17 项能力缺口声明 (必填); 每项给 2 到 4 条具名路径加一条推荐, 用户说"全按推荐"时把实际取到的值列出来
 - 覆盖度与结构单 (`templates/coverage.md` 复制为 `prompts/coverage.md`) 在阶段 2 末问
 - 风格与配乐单 (`templates/style-and-score.md` 复制为 `prompts/style-and-score.md`) 在阶段 3 问: 配色, 风格候选, 配乐试听, BPM 与确认模式都在那张单
 
@@ -264,11 +264,10 @@ python scripts/check_ink.py temp/frames_proj/n000600.png --blocks temp/qa/layout
 6. 有改动就重渲受影响的帧区间, 重渲后重跑第 1 步, 直到逐屏表干净; **确认不再需要任何重渲之后才允许删帧序列** (清理顺序见阶段 8).
 7. 逐屏表通过后, 把"逐屏终检已通过"写进分镜表的验收记录, 再进阶段 7.
 
-第 4 与第 5 步在旧版流程里只写在 SKILL.md 的验收表上, 没有落到任何阶段, 结果是
-"框里有字"这条验收项实际没人跑 -- 它需要 `check_layout` 的 JSON 作输入, 两步是一条链,
-少任何一步这条检查就是空的.
+`check_layout` 与 `check_ink` 是一条链: 前者抽出的 JSON 是后者的输入, 少任何一步,
+"框里有字"这条检查就是空的.
 
-产出物: 逐屏终检表 (stdout 记录或 `--md` 落表), 总览拼图, 版面体检表, 墨迹覆盖率结果, 异常屏的反查与处置记录.
+产出物: 逐屏终检表 (`qa.py` stdout 记录), 总览拼图, 版面体检表, 墨迹覆盖率结果, 异常屏的反查与处置记录.
 
 ## 阶段 7, 编码封装
 
@@ -279,7 +278,7 @@ python scripts/check_ink.py temp/frames_proj/n000600.png --blocks temp/qa/layout
 | 一次编完 | `scripts/assemble.ps1` | 帧数不多的短片, 中途中断重来也不心疼 |
 | 分批编码 | `scripts/assemble_core.py` | 长片, 或用户要求分批, 或需要进度可见与断点续跑 |
 
-两条路线的确认门, 限额施加与验收口径完全一致 (退出码 3 等待二次确认, 4 探测判定应拦截, 5 真峰不合格), 区别只在视频流是不是切成几批编.
+两条路线的确认门, 限额施加与验收口径完全一致, 退出码语义共用 `video_conf.py` 同一套定义 (3 等待二次确认, 4 探测判定应拦截, 5 真峰不合格, 6 帧完整性不合格, 7 状态不一致, 8 编码或混音失败, 9 流信息不合格, 10 响度不在验收区间, 11 PSNR 低于下限, 130 中断), 区别只在视频流是不是切成几批编.
 
 ```
 python scripts/resources.py --for encode --frames 3240 --out-dir out
@@ -299,7 +298,7 @@ python scripts/assemble_core.py --frames temp/frames_proj --audio audio/score.wa
 1 帧序列 -> H.264 (libx264, CRF 18 到 20, 按探测建议的 preset 与 -threads, +noise 轻颗粒)
 2 视频流 + 配乐 WAV -> AAC 384k (-AudioBitrate 可调), loudnorm 归一到 -15 LUFS (脚本缺省的目标点; 验收区间是 -16 到 -14, 单遍 loudnorm 会过冲到区间外, 所以严格时开下面的精确响度闭环)
 3 -movflags +faststart, 输出到交付目录
-4 从成片解码回来量真峰, 超过 -TruePeakCeiling (缺省 -1.0 dBFS) 判不合格并退出 5
+4 从成片解码回来量真峰, 超过 -TruePeakCeiling (缺省 -1.0 dBTP) 判不合格并退出 5
 ```
 
 音轨码率不要降到 256k: 瞬态密集的素材在 256k 下解码回来的真峰会冲到 0 dBFS 以上, 各档实测对照见 `verification.md` 的真峰一节.
@@ -331,7 +330,7 @@ python scripts/assemble_progress.py --watch
   | 编码前字节体检 | `assemble_core.py` 与 `assemble.ps1` 开工前 | 没有 0 字节或小于 `--min-frame-bytes` (缺省 128) 的帧 | 点名坏帧帧号, 退出 6, 不编码 |
   | 编码后帧数核对 | 每批编完按 `-progress` 的 frame 计数, 拼接后再数一次 `nb_read_frames` | 都等于计划帧数, 差不超过 1 帧 | 判定残片, 拒绝进入混音, 退出 6 |
 
-  两条编码路线的退出码语义一致, 完整表在 `scripts/video_conf.py`: 6 是帧完整性不合格, 8 是编码或混音失败. 按退出码写自动化判断时不必区分走的是哪条路线.
+  两条编码路线的退出码语义一致, 完整表在 `scripts/video_conf.py`: 5 是真峰超限, 6 是帧完整性不合格, 8 是编码或混音失败, 9 是流信息不合格, 10 是集成响度不在验收区间, 11 是 PSNR 低于下限. 按退出码写自动化判断时不必区分走的是哪条路线.
 
   自查命令是 `python scripts/assemble_core.py --frames temp/frames_proj --probe-only`, 它只跑这两道闸的前一道, 不做任何编码. 这两道闸的完整成因 (image2 解复用器读到坏帧会静默停止, 数文件个数拦不住) 见 `references/pitfalls.md` 第 60 条. 补坏帧用 `scene_module.py at <段>:<拍>` 定位后分段重渲, 再 `--redo N` 重编受影响批次
 - **源帧改过就必须重编受影响批次**: 视频里是旧帧而磁盘上是新帧时, PSNR 验收会假性崩掉 (实测 5% 错配帧把 57dB 拉到 37dB), 所以 `--redo N` 是保证验收有效性的必要手段, 不是便利功能

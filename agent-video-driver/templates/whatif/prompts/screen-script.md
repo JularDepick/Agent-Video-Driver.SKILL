@@ -46,7 +46,7 @@
 ## 排程
 
 ```
-python scripts/timing.py script.md --bpm 96 --bars 24 --anchor 1:1 --anchor 10:13 --json temp/plan.json --md temp/plan.md
+python scripts/timing.py script.md --bpm 108.31 --bars 27 --anchor 1:1 --anchor 10:13 --json temp/plan.json --md temp/plan.md
 ```
 
 - 每一幕的首屏自动落在小节线上; 关键句 (版图剧变首屏, 票数反转屏, 悬念收尾屏) 用 `--anchor 屏号:小节号` 钉在实测能量变化最大的小节
