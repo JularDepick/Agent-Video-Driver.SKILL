@@ -364,7 +364,7 @@ python scripts/orchestra.py ... --arrange-fill hold             短表按"延续
 
 两套引擎吃同一张意图表, 参数与意图名逐字一致 (`--arrange` / `--arrange-file` / `--arrange-fill`, 别名 `silence` 与 `drop` 同样可用), 只是 `scripts/music.py` 把意图映射到它自己的音色: pad 当弦乐底, piano 当竖琴琶音, sub_bass 当拨弦低音, fm_piano 当主奏, bell 当每 4 小节的钟琴, soft_kick 当定音鼓落在 0 与 2 拍, rim 当 1 与 3 拍的脉冲. 两点与管弦乐不同, 写文档与判断听感时要注意:
 
-- `music.py` 当前有已知的音区缺陷 (见 `pitfalls.md` 第 34 条): pad 与 sub_bass 会被低通滤掉, 所以它的 `blank` 接近数字静音, 层次主要由钢琴, 电钢, 底鼓, 边击与钟琴承担; 不要按"极弱的垫底还在响"去描述它
+- `music.py` 的音区换算与 `orchestra.py` 一样走 `dsp.hz` (标准 MIDI 号, 69 号 = A4 440Hz), pad 与 sub_bass 留在各自低通之后的频段 (pad 900Hz, sub_bass 260Hz); 描述 `blank` 这类留白小节时按"节奏层与主奏抽掉, 极弱 pad 底仍在"的口径, 不要写成数字静音, 历史上的音区偏移问题见 `pitfalls.md` 第 34 条
 - 给了意图表之后, `music.py` 不再自动叠加结尾收束和弦与切点 thump, 收尾交给 `out` 与 `tail` 两行, 否则尾音小节会多出一层; 不给意图表时照旧
 
 ### 不给意图表时的回退: 按切点分段的十行表

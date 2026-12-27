@@ -223,9 +223,9 @@ preset <占位>, 优先级 BelowNormal, 是否建议拦截 <占位>.
 不带确认开关时脚本只打印确认门并退出 3, 这个退出码的意思是"正在等待你二次确认", 不是脚本坏了.
 编码完成: out/<主题>-159.895s.mp4.
 ffprobe: 时长 <占位>, 视频 h264, 音频 aac 48kHz 双声道, 帧率 30.
-ebur128: 集成响度 <占位> LUFS, 真峰 <占位> dBFS, LRA <占位> LU.
+ebur128: 集成响度 <占位> LUFS, 真峰 <占位> dBTP, LRA <占位> LU.
 PSNR (与源帧比, 口径见 verification.md 第四节): <占位> dB. 体积 <占位> MB.
-判据对照: 响度 -16 到 -14 LUFS, 真峰不高于 -1.0 dBFS, PSNR 高于 45dB, 1080p 每 30s 不超过 15MB.
+判据对照: 响度 -16 到 -14 LUFS, 真峰不高于 -1.0 dBTP, PSNR 高于 45dB, 1080p 每 30s 不超过 15MB.
 <逐项达标 / 不达标>
 
 要你拍板的一件事: 验收通过, 还是按下面的修改再走一轮.
@@ -251,7 +251,7 @@ PSNR (与源帧比, 口径见 verification.md 第四节): <占位> dB. 体积 <�
 ```
 验收记录表填进 storyboard.md 第七节, 逐项如下 (判据见 SKILL.md 第八节):
 帧数完整 <占位> = 159.895 x 30; 卡点 (逐帧差分峰值) <占位>; 卡点 (锚点前后帧) <占位>;
-PSNR <占位> dB, 比 45dB 判据 <高低>; 集成响度 <占位> LUFS, 真峰 <占位> dBFS;
+PSNR <占位> dB, 比 45dB 判据 <高低>; 集成响度 <占位> LUFS, 真峰 <占位> dBTP;
 音频频段平衡 <占位>, 逐小节响度变化 <占位>; 成片体积 <占位> MB;
 构图抽帧核对 <占位> 帧, 抽帧总览 <占位> 页; 字形体检 <占位>;
 blackdetect: <除片尾淡出外无命中 / 命中位置 <占位>>.
@@ -290,7 +290,7 @@ blackdetect: <除片尾淡出外无命中 / 命中位置 <占位>>.
 | 900 张 PNG 约 200MB (量级) | `SKILL.md` 第一节门一的中间帧一栏 |
 | 108s 片实测 53.7dB 的 PSNR | `verification.md` 第四节 |
 | 源帧错配把整片均值从 56.37dB 拉到 37.45dB | `verification.md` 第四节, `pitfalls.md` 第 51 条 |
-| -13.7 LUFS / -1.5 dBFS / LRA 5.0 LU, 单遍 loudnorm 过冲约 1.3dB | `verification.md` 第五节 |
+| -13.7 LUFS / -1.5 dBTP / LRA 5.0 LU, 单遍 loudnorm 过冲约 1.3dB | `verification.md` 第五节 |
 | 编解码涨 3.2dB, 解码真峰 256k 加 0.72 / 384k 减 2.20 / 512k 减 2.38 | `verification.md` 第五节, `pitfalls.md` 第 44 条 |
 | 管弦乐刺耳区 0.9%, 谱心 317Hz, 每 10 秒 RMS 起伏 4.02 倍, 折叠包络 0.61, 480 秒片末 120 秒 0.65 | `SKILL.md` 第四节 |
 | 拍点能量比 0.99 恢复到 1.29, 压缩时间常数 0.3 到 0.5 秒 | `pitfalls.md` 第 21 条 |

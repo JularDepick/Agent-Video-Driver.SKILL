@@ -22,7 +22,9 @@
   纯文本类: 全文按行扫描, 提取邮箱与拉丁姓名样式的字符串
 词表也可以手工给: --words 指向一个 JSON 数组文件, 跳过推导.
 
-退出码: 0 无命中; 1 有命中; 2 用法错误或输入缺失.
+退出码: 0 无命中且无需人工确认; 1 有命中 (即使同时存在未覆盖文件);
+2 用法错误或输入缺失; 3 无命中但存在未覆盖文件, 未人工放行.
+--allow-uncovered: 人工确认未覆盖清单后放行, 未覆盖清单仍照常打印, 无命中时退出 0.
 多编码探测: 文本文件按 utf-8, utf-16, gbk 依次尝试, 谁先成功用谁.
 """
 import argparse
@@ -304,6 +306,8 @@ def main(argv=None):
                     help="把推导出的词表存到该路径 (存交付目录之外)")
     ap.add_argument("--scan", required=True, help="要反查的目录或文件")
     ap.add_argument("--report", default=None, help="把命中清单写成 markdown 的路径")
+    ap.add_argument("--allow-uncovered", dest="allow_uncovered", action="store_true",
+                    help="人工确认未覆盖清单后放行; 不加时存在未覆盖文件退出码为 3")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
     if a.words:
@@ -368,7 +372,13 @@ def main(argv=None):
                       % (p, ln, col, wi, shape_hint(words[wi]), len(words[wi])))
         print("处置流程见 references/desensitization.md: 改掉后重跑, 连续两遍零命中才算通过")
         return 1
-    print("反查通过: 已扫描文件无命中; 未覆盖项见清单")
+    if uncovered and not a.allow_uncovered:
+        print("存在未覆盖文件, 需人工确认; 确认后可加 --allow-uncovered 放行")
+        return 3
+    if uncovered:
+        print("反查通过: 未覆盖文件已人工确认放行 (--allow-uncovered), 清单见上")
+    else:
+        print("反查通过: 已扫描文件无命中")
     return 0
 
 

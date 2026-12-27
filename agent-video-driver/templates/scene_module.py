@@ -98,16 +98,24 @@ cv.configure(CUTS=CUTS)
 PLAN = os.path.join("temp", "plan.json")
 
 # 可选的音频包络: 由 scripts/audio_env.py 导出, 元素取它可以跟着音乐实际强弱起伏, 而不是只跟拍号.
-# 没有这个文件 (或还没导出) 时 ENV 为 None, 所有取用点都要先判空.
+# 没有这个文件 (或还没导出), 或包络内容损坏时 ENV 为 None, 所有取用点都要先判空.
 # 包络是按帧索引的, 帧率必须与导出时一致: check_fps 会核对并直接报错, 不会悄悄错位.
-# 只收窄到导入/解码/参数类异常; 其余异常照常抛出, 不在此处静默吞掉.
+# 导入/解码/参数类异常以及缺文件/损坏类 AudioEnvError 在此降级为 None;
+# check_fps 抛出的帧率不符异常照常上抛, 不在此处静默吞掉.
 try:
     import audio_env
-    ENV = audio_env.Env.load(os.path.join("temp", "score_env.npz"))
-    ENV.check_fps(cv.FPS)
-except (OSError, ImportError, ValueError, KeyError, TypeError) as exc:
+except ImportError as exc:
     print("[警告] 音频包络未加载, 元素不随包络起伏: %s" % exc, flush=True)
     ENV = None
+else:
+    try:
+        ENV = audio_env.Env.load(os.path.join("temp", "score_env.npz"))
+    except (OSError, ImportError, ValueError, KeyError, TypeError,
+            audio_env.AudioEnvError) as exc:
+        print("[警告] 音频包络未加载, 元素不随包络起伏: %s" % exc, flush=True)
+        ENV = None
+    else:
+        ENV.check_fps(cv.FPS)
 
 # 并行渲染进程数的内置回退规则: clamp(floor(逻辑核数 / WORKERS_DIV), 1, WORKERS_MAX)
 # 上限 4 与本技能既有的并行渲染约定一致, 也见 scripts/resources.py
