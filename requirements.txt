@@ -1,0 +1,19 @@
+# 运行与测试必需依赖
+# 版本口径对齐 README.md「需要什么」与 references/performance.md 实测基线
+# (Python 3.13.7 / numpy 2.2.6 / Pillow 12.3.0); 下限取文档记录的实测版本, 不虚构更高版本号.
+
+# numpy: 画面背景, 配乐合成, 验收指标
+numpy>=2.2.6
+
+# Pillow: 画面绘制与帧导出
+Pillow>=12.3.0
+
+# pytest: 运行 tests/ 套件; 文档未记录版本, 取本机实测 9.2.0 为下限
+pytest>=9.2.0
+
+# 可选依赖: 脚本内 importlib 试探, 缺失不影响核心链路, 不随本清单安装.
+# zstandard: 仅 token 统计 (scripts/tokens.py), 缺它读不了 zstd 压缩会话记录 (README「需要什么」)
+# psutil: 仅资源探测 (scripts/resources.py), 缺它回退系统接口
+#
+# 系统级依赖 (非 pip): FFmpeg 与 FFprobe 提供编码, 混音, 抽帧与质检;
+# 中文字体供上屏文字与 check_env.py 的字体探测, 缺字体时中文变豆腐块.

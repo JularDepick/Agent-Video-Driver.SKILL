@@ -23,11 +23,21 @@ jobs:
           # 打包仓库根的 agent-video-driver/ 目录, find 产生的条目自带 agent-video-driver/ 前缀,
           # 解压出来直接是 agent-video-driver/, 可以整个目录拷进技能目录, 与 README 的安装说明一致.
           find agent-video-driver -mindepth 1 -type f \
-            -not -path '*/__pycache__/*' -not -name '*.pyc' -not -name '.DS_Store' \
+            -not -path '*/__pycache__/*' -not -path '*/temp/*' -not -name '*.pyc' -not -name '.DS_Store' \
             | sort | zip -X -9 "${ZIP}" -@
-          # 打包自检: 压缩包非空, 且技能入口在里面
+          # 仓库根的 LICENSE, COPYRIGHT 是再分发必备文件, 一并放入包内 agent-video-driver/ 下,
+          # 随技能目录一起拷贝; 暂存到临时目录以保证 zip 内条目前缀与技能目录一致.
+          ROOT="$PWD"
+          STAGE="$(mktemp -d)"
+          mkdir -p "${STAGE}/agent-video-driver"
+          cp LICENSE COPYRIGHT "${STAGE}/agent-video-driver/"
+          ( cd "${STAGE}" && zip -X -9 "${ROOT}/${ZIP}" agent-video-driver/LICENSE agent-video-driver/COPYRIGHT )
+          rm -rf "${STAGE}"
+          # 打包自检: 压缩包非空, 技能入口与许可证文件都在里面
           test -s "${ZIP}"
           unzip -l "${ZIP}" | grep -q 'agent-video-driver/SKILL.md'
+          unzip -l "${ZIP}" | grep -q 'agent-video-driver/LICENSE'
+          unzip -l "${ZIP}" | grep -q 'agent-video-driver/COPYRIGHT'
           echo "== ${ZIP} 内容 =="
           unzip -l "${ZIP}"
           echo "== SHA256 =="
@@ -35,7 +45,7 @@ jobs:
           {
             echo "### ${ZIP}"
             echo ""
-            echo "打包自仓库根 \`agent-video-driver/\`, 解压后为 \`agent-video-driver/\`"
+            echo "打包自仓库根 \`agent-video-driver/\`, 解压后为 \`agent-video-driver/\`; \`LICENSE\`, \`COPYRIGHT\` 位于包内 \`agent-video-driver/\` 下"
             echo ""
             echo '```'
             unzip -l "${ZIP}"

@@ -1,0 +1,64 @@
+# Python 测试门禁: push / PR / Release 时做编译检查并跑 pytest 套件, 失败即非零阻断
+name: Python 测试门禁
+
+on:
+  push:
+    paths:
+      - 'agent-video-driver/scripts/**'
+      - 'agent-video-driver/references/**'
+      - 'agent-video-driver/templates/**'
+      - 'agent-video-driver/SKILL.md'
+      - 'tests/**'
+      - 'requirements.txt'
+      - '.github/workflows/python-tests.yml'
+  pull_request:
+    paths:
+      - 'agent-video-driver/scripts/**'
+      - 'agent-video-driver/references/**'
+      - 'agent-video-driver/templates/**'
+      - 'agent-video-driver/SKILL.md'
+      - 'tests/**'
+      - 'requirements.txt'
+      - '.github/workflows/python-tests.yml'
+  release:
+    types: ["published"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "python-tests"
+  cancel-in-progress: false
+
+jobs:
+  test:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 配置 Python 环境
+        uses: actions/setup-python@v5
+        with:
+          # 与 SKILL.md verified-on 的 Python 3.13 基线一致
+          python-version: '3.13'
+
+      - name: 安装 FFmpeg 与中文字体
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # ffmpeg/ffprobe 供 check_env.py 与 check_audio.py 探测; fonts-noto-cjk 供
+          # fonts.py 的必需中文字体探测, 缺必需字体时 check_env.py 以退出码 1 结束
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+
+      - name: 安装 Python 依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: 编译检查
+        run: python -m compileall -q agent-video-driver/scripts
+
+      - name: 运行 pytest 套件
+        run: python -m pytest -q tests
