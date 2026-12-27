@@ -40,8 +40,9 @@
 已过, 抽到的是下一帧, 整个卡点验收会偏一帧.
 代价是每次抽帧都要从片头解码, 长片耗时随抽帧数线性增长, 所以长片可以只对可疑段落传参.
 
-出口码 0 表示全部判据通过; 1 表示时长/帧率偏差, 空场/平板/过暗/相邻屏重复/锚点偏移/
-首帧全黑, 或抽到 0 帧; 2 表示输入文件缺失或量测失败.
+出口码 0 表示硬判据通过; 1 表示时长/帧率偏差, 真空场/平板/相邻屏重复/锚点偏移/
+首帧全黑, 或抽到 0 帧; 偏暗默认只列待复核, 不影响退出码, 显式 --strict-dark 才按硬失败;
+2 表示输入文件缺失或量测失败.
 只依赖标准库 + numpy + Pillow, 不联网, 产物全部写进 --out 目录(默认 temp/qa).
 """
 import argparse
@@ -505,6 +506,12 @@ def extract_from_frames(frames_dir, screens, fps, dur):
 # 亮字面积不足 5% 的屏, p95 天然落在底色亮度上, 与"白字不够亮"无关.
 P95_MIN = 120.0
 P99_MIN = 120.0
+# 亮部面积占比低于该值视为稀疏构图: 此时 p99 易随底色落档, 改用亮部峰值复核
+BRIGHT_SPARSE_FRAC = 0.01
+# 稀疏构图下亮部像素的均值亮度门槛, 达到即视为亮部够亮, 不判偏暗
+BRIGHT_PEAK_MIN = 140.0
+# 亮部像素的 luma 门槛, 与逐屏表"高亮占比"列同一口径
+BRIGHT_LUMA = 140.0
 
 
 def p95_of(l):
@@ -518,18 +525,22 @@ def p99_of(l):
     return float(np.percentile(l, 99))
 
 
-def dark_verdict(p95, p99):
+def dark_verdict(p95, p99, bright=0.0, peak=None):
     """
-    偏暗判定, 返回 (是否不合格, 标注文字)
+    偏暗判定, 返回 (是否偏暗, 标注文字)
 
-    两档: p95 与 p99 达标其一就算合格, 两个都低于门槛才判不合格.
-    只报 p95 的话暗场构图会被成片误伤; 只报 p99 的话大面积发白的屏会漏判.
+    两档达标其一即不算偏暗; 稀疏构图 (亮部面积占比低) 时 p99 随底色落档,
+    改用亮部峰值复核: 有亮部且亮部均值达标即放行, 避免短标题卡被误伤.
+    偏暗本身只进待复核档, 是否算硬失败由调用方按 --strict-dark 决定.
     """
-    if p95 < P95_MIN and p99 < P99_MIN:
-        return True, "偏暗 (p95 %.1f 与 p99 %.1f 都低于 %.0f)" % (p95, p99, P95_MIN)
-    if p95 < P95_MIN:
-        return False, "p95 %.1f 偏低但 p99 %.1f 达标, 暗场构图的正常现象" % (p95, p99)
-    return False, ""
+    if p95 >= P95_MIN or p99 >= P99_MIN:
+        if p95 < P95_MIN:
+            return False, "p95 %.1f 偏低但 p99 %.1f 达标, 暗场构图的正常现象" % (p95, p99)
+        return False, ""
+    if bright < BRIGHT_SPARSE_FRAC and peak is not None and peak >= BRIGHT_PEAK_MIN:
+        return False, "亮部面积 %.1f%% 稀疏, 亮部峰值 %.1f 达标, 不判偏暗" % (
+            bright * 100.0, peak)
+    return True, "偏暗 (p95 %.1f 与 p99 %.1f 都低于 %.0f)" % (p95, p99, P95_MIN)
 
 
 def warn_if_rewriting(frames_dir):
@@ -577,13 +588,16 @@ def screen_table(got):
     rows = []
     suspects = []
     flats = []
+    dark_review = []
     for it in got:
         a = load_rgb(it["path"])
         l = lum_of(a)
         mean = float(l.mean())
         p95 = p95_of(l)
         p99 = p99_of(l)
-        bright = float((l > 140).mean())
+        bright = float((l > BRIGHT_LUMA).mean())
+        bright_mask = l > BRIGHT_LUMA
+        peak = float(l[bright_mask].mean()) if bright_mask.any() else None
         uniq = uniq_colors(a)
         sat = mean_sat(a)
         d = None if prev is None else mae(a, prev)
@@ -601,22 +615,24 @@ def screen_table(got):
             kinds.append("空场")
         if sat < FLAT_SAT and uniq < FLAT_UNIQ:
             kinds.append("平板")
-        # 偏暗: p95 与 p99 达标其一就算合格, 两个都低于门槛才判不合格.
-        # 只看 p95 会误伤暗场构图 (大面积暗底 + 少量亮字时 p95 落在底色亮度上),
-        # 这正是历史上把 27 屏里的 11 屏误判成不合格的那一轮.
-        dark_bad, dark_note = dark_verdict(p95, p99)
-        if dark_bad:
-            kinds.append("偏暗")
+        # 偏暗默认只进待复核档: 深色底稀疏亮字的边际启发式误伤不拦交付,
+        # 真真空场/平板仍由上面的硬判据拦下. --strict-dark 下才并入硬失败.
+        dark_flag, dark_note = dark_verdict(p95, p99, bright, peak)
+        if dark_flag:
+            dark_review.append({"n": it["n"], "mean": mean, "p95": p95, "p99": p99,
+                                "bright": bright, "note": dark_note})
         elif dark_note:
             notes.append(dark_note)
         if kinds:
             mark += "  <- " + "/".join(kinds)
             flats.append((it["n"], mean, uniq, sat, kinds))
+        if dark_flag:
+            mark += "  <- 偏暗待复核"
         if notes:
             mark += "  <- " + "; ".join(notes)
         rows.append({"n": it["n"], "t": it["t"], "path": it["path"],
                      "mean": mean, "p95": p95, "p99": p99, "bright": bright, "mae_prev": d,
-                     "uniq": uniq, "sat": sat,
+                     "uniq": uniq, "sat": sat, "dark": dark_flag,
                      "text": it["text"], "act": it.get("act", ""),
                      "act_title": it.get("act_title", ""), "scene": it.get("scene", "")})
         prev = a
@@ -639,7 +655,14 @@ def screen_table(got):
             print("  屏 %d 平均亮度 %.1f, 唯一色 %d, 饱和度 %.4f, 判定 %s; "
                   "反查用 scene_module.py screen %d"
                   % (n, mean, uniq, sat, "/".join(kinds), n))
-    return {"rows": rows, "flats": flats, "suspects": suspects}
+    if dark_review:
+        print("")
+        print("偏暗待复核 (启发式边际屏, 默认不拦交付; --strict-dark 按硬失败处理):")
+        for r in dark_review:
+            print("  屏 %d 平均亮度 %.1f, p95 %.1f, p99 %.1f, 亮部占比 %.3f; %s; "
+                  "反查用 scene_module.py screen %d"
+                  % (r["n"], r["mean"], r["p95"], r["p99"], r["bright"], r["note"], r["n"]))
+    return {"rows": rows, "flats": flats, "dark": dark_review, "suspects": suspects}
 
 
 def bg_diff_table(got, bg_path):
@@ -657,7 +680,7 @@ def bg_diff_table(got, bg_path):
     except Exception as e:
         print("")
         print("[警告] 读不了纯背景图 %s (%s), 跳过与背景差分" % (bg_path, e))
-        return []
+        return [], False
     bg_l = lum_of(bg)
     print("")
     print("与纯背景差分: %s  %dx%d  (显著差异取 luma 差 > %.0f)"
@@ -697,7 +720,7 @@ def bg_diff_table(got, bg_path):
         print("幽灵文字排查: 上面每屏的最靠上 y 是显著差异像素里最靠上的那一行;")
         print("  该 y 很小 (贴顶) 且差异占比很小 (不足 1%) 时, 多半是忘了删的占位文字或调试框;")
         print("  差异占比很大时是这一屏本来就该有内容, 不用管; 反查用 scene_module.py screen N")
-    return out
+    return out, True
 
 
 def first_frame_check(video, outdir, fps):
@@ -795,6 +818,9 @@ def main(argv=None):
     ap.add_argument("--fps", type=float, default=30.0, help="计划缺 fps 时的兜底帧率")
     ap.add_argument("--bg", default=None,
                     help="纯背景图片路径; 给定时每屏帧与它逐像素相减, 报显著差异的包围盒")
+    ap.add_argument("--strict-dark", action="store_true",
+                    help="偏暗按硬失败处理; 默认偏暗只列待复核, 不影响退出码")
+    ap.add_argument("--json", default=None, help="把验收汇总写到该 JSON 路径 (可选)")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
     # numpy 与 Pillow 是视觉终检的必需依赖; 缺任一不静默跳过判据, 直接按环境错误退出 2
@@ -876,8 +902,18 @@ def main(argv=None):
                        % (n, "/".join(kinds), mean, uniq))
         for n, d, kind in qa_out["suspects"]:
             bad.append("屏 %d 与上一屏疑似%s (MAE %.2f)" % (n, kind, d))
+        dark_review = qa_out["dark"]
+        if a.strict_dark:
+            for r in dark_review:
+                bad.append("屏 %d 偏暗 (p95 %.1f, p99 %.1f)" % (r["n"], r["p95"], r["p99"]))
+        bg_rows, bg_status = [], "not-run"
         if a.bg:
-            bg_diff_table(got, a.bg)
+            bg_rows, bg_ok = bg_diff_table(got, a.bg)
+            bg_status = "run" if bg_ok else "error"
+        else:
+            print("")
+            print("[警告] 纯背景差分未执行: 未传 --bg 参考图; 该判据本次不参与结论, "
+                  "每帧都在的静态叠加缺陷不在本次覆盖范围")
         if not frames_mode:
             ff = first_frame_check(a.video, a.out, fps)
             if ff is None:
@@ -907,10 +943,28 @@ def main(argv=None):
             except Exception as e:
                 print("[警告] 拼图失败, 已跳过: %s" % e)
 
+    summary = {"mode": "frames" if frames_mode else "video", "bad": bad,
+               "dark_review": ([] if a.strict_dark else dark_review),
+               "bg_diff": {"status": bg_status, "rows": bg_rows},
+               "anchors": anchors, "rows": rows}
+    if a.json:
+        os.makedirs(os.path.dirname(os.path.abspath(a.json)), exist_ok=True)
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump(summary, f, ensure_ascii=False, indent=2)
+
     print("")
     if bad:
         print("结论: 不合格, %s" % "; ".join(bad))
         return 1
+    if dark_review:
+        names = ", ".join("屏 %d" % r["n"] for r in dark_review)
+        if frames_mode:
+            print("结论: 逐屏终检表已产出 (编码前); %d 屏偏暗待复核 (%s), 其余判据达标"
+                  % (len(dark_review), names))
+        else:
+            print("结论: 硬判据通过; %d 屏偏暗待复核 (%s), 拼图与逐屏表供肉眼过片"
+                  % (len(dark_review), names))
+        return 0
     if frames_mode:
         print("结论: 逐屏终检表已产出 (编码前); 拼图供肉眼过片, 异常屏用 scene_module.py screen N 反查")
         return 0

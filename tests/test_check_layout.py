@@ -83,6 +83,30 @@ def s_one(c, t):
     c.text((960, 420), "乙字标题", 60, TXT, 1.0, anchor="mm")
 '''
 
+SCENE_CHAIN = '''# -*- coding: utf-8 -*-
+W, H = 1920, 1080
+
+
+def s_one(c, t):
+    if t == 1:
+        c.text((960, 420), "分支一", 60, TXT, 1.0, anchor="mm")
+    elif t == 2:
+        c.text((960, 420), "分支二", 60, TXT, 1.0, anchor="mm")
+    else:
+        c.text((960, 420), "兜底分支", 60, TXT, 1.0, anchor="mm")
+'''
+
+SCENE_LOCALS = '''# -*- coding: utf-8 -*-
+W, H = 1920, 1080
+
+
+def s_one(c, t):
+    x0, y0, x1, y1 = 460, 660, 1460, 340
+    cx, cy, r = 960, 470, 120
+    size = cv.fit_size("局部绑定字号", 600, kind="cnb")
+    c.text((cx, cy), "局部坐标文字", size, TXT, 1.0, anchor="mm")
+'''
+
 SCENE_NOCANVAS = '''# -*- coding: utf-8 -*-
 
 
@@ -189,6 +213,32 @@ def test_chained_guards_not_hard_hit(tmp_path):
     assert len(data["branch_collisions"]) == 3
 
 
+def test_elif_chain_branches_not_hard_hit(tmp_path):
+    """if/elif/else 链各互斥分支同位置重叠, 全部进分支清单, 不判硬撞也不报太挤."""
+    scene = _write_scene(tmp_path, SCENE_CHAIN)
+    layout_json = str(tmp_path / "layout.json")
+    res = _run_layout(scene, "--json", layout_json)
+    assert res.returncode == 0, res.stdout + res.stderr
+    data = json.load(open(layout_json, encoding="utf-8"))
+    assert data["collisions"] == []
+    assert data["tight"] == []
+    assert len(data["branch_collisions"]) == 3
+
+
+def test_local_var_coords_and_fit_size_resolved(tmp_path):
+    """函数内元组解包局部变量与局部绑定的 fit_size 字号要回溯到几何, 不进未解析."""
+    scene = _write_scene(tmp_path, SCENE_LOCALS)
+    layout_json = str(tmp_path / "layout.json")
+    res = _run_layout(scene, "--json", layout_json)
+    assert res.returncode == 0, res.stdout + res.stderr
+    data = json.load(open(layout_json, encoding="utf-8"))
+    assert len(data["blocks"]) == 1
+    assert data["unresolved"] == []
+    rect = data["blocks"][0]["rect"]
+    assert rect["left"] < 960 < rect["right"]
+    assert rect["top"] < 470 < rect["bottom"]
+
+
 def test_hard_collision_reports_exit1(tmp_path):
     """同函数同位置两个文本块墨迹框相交, 判硬撞并退出 1."""
     scene = _write_scene(tmp_path, SCENE_HIT)
@@ -253,13 +303,25 @@ def test_ink_inverted_rect_skipped(tmp_path):
     assert "跳过" in res.stdout
 
 
-def test_ink_unresolved_blocks_block_pass(tmp_path):
-    """未解析清单带进退出条件, 不能放行."""
+def test_ink_unresolved_default_warns(tmp_path):
+    """未解析清单缺省只告警, 不并入退出 1."""
     frame = _ink_frame(tmp_path, ink=True, name="frame3.png")
     blocks = _write_blocks(tmp_path, [VALID_BLOCK],
                             unresolved=[{"line": 2, "call": "text",
                                          "why": "位置算不出数值",
                                          "source": "c.text((x, y), v, 30)"}])
     res = _run_ink(frame, blocks)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "未解析" in res.stdout
+
+
+def test_ink_unresolved_strict_reports_exit1(tmp_path):
+    """--strict-unresolved 把未解析清单并入失败, 退出 1."""
+    frame = _ink_frame(tmp_path, ink=True, name="frame4.png")
+    blocks = _write_blocks(tmp_path, [VALID_BLOCK],
+                            unresolved=[{"line": 2, "call": "text",
+                                         "why": "位置算不出数值",
+                                         "source": "c.text((x, y), v, 30)"}])
+    res = _run_ink(frame, blocks, "--strict-unresolved")
     assert res.returncode == 1
     assert "未解析" in res.stdout

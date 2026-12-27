@@ -7,16 +7,22 @@
 
 校验口径:
   必交产物缺失, 或单据引用的文件在工程内不存在, 退出 1; 用法错误退出 2; 齐全退出 0.
-  交付阶段留证项 (成片, PSNR 复测记录) 缺失只告警, 不判失败.
+  交付阶段留证项 (成片, PSNR 复测记录, 分镜拼板) 缺失只告警, 不判失败.
 
 必交产物对应 workflow.md 各阶段:
   阶段 1  prompts/brief.md, prompts/requirements.md, prompts/coverage.md
   阶段 2  script.md
-  阶段 3  prompts/treatment.md, prompts/style-and-score.md, 风格牌面或候选记录,
-          候选样图 (在单据中登记的路径)
+  阶段 3  prompts/treatment.md, prompts/style-and-score.md, STYLE.md 牌面与
+          STYLE_candidates.md 候选记录双留痕, 候选样图与试听片段 (单据登记路径)
   阶段 4  audio/score.wav, temp/score_env.npz, temp/qa/audio_bars.md
   阶段 5  开头 10 秒带音轨样片 temp/preview*.mp4
   贯穿   theme.py, scene_module.py, credits.md
+  whatif  免责第三处: credits.md 末段"发布文案"小节 (或 release.md) 落免责句式
+
+缺失与未登记的区分:
+  确认单中已登记的样图, 试听, 拼板路径不存在按悬空引用判失败; 分镜表混排命令模板
+  与计划路径, 其内悬空引用只告警; 单据未登记某类留证项不反推必交, 只对未登记的
+  拼板 glob 给告警. whatif 发布文案为预设强制项, 缺件判失败.
 
 退出码: 0 齐套; 1 有缺失或悬空引用; 2 用法错误 (工程目录不存在或不可读).
 """
@@ -46,11 +52,12 @@ REQUIRED_FILES = [
     ("场景模块 scene_module.py", "scene_module.py"),
     ("素材署名 credits.md", "credits.md"),
     ("音频包络 score_env.npz", "temp/score_env.npz"),
+    ("风格牌面 STYLE.md", "STYLE.md"),
+    ("候选记录 STYLE_candidates.md", "STYLE_candidates.md"),
 ]
 
 # 必交多选一: (标签, [候选相对路径])
 REQUIRED_ONE_OF = [
-    ("风格牌面或候选记录", ["STYLE.md", "STYLE_candidates.md"]),
     ("配乐 WAV", ["audio/score.wav", "audio/score_mix.wav", "audio/mix.wav"]),
     ("逐小节表 audio_bars.md", ["temp/qa/audio_bars.md", "temp/env_bars.md"]),
 ]
@@ -68,10 +75,12 @@ REQUIRED_GLOBS = [
 # 留证通配, 只告警: (标签, [glob 模式])
 WARNING_GLOBS = [
     ("交付成片", ["out/*.mp4"]),
+    ("分镜故事板拼板", ["temp/qa/sheet-*.jpg", "temp/qa/sheet-*.png",
+                        "temp/storyboard_sheet*.png", "temp/storyboard_sheet*.jpg"]),
 ]
 
-# 悬空引用只扫三张确认单; brief.md 是滚动规划笔记, 里面的路径是计划值, 不核对
-SCAN_FILES = ("requirements.md", "coverage.md", "style-and-score.md")
+# 悬空引用扫确认单与分镜表; brief.md 是滚动规划笔记, 里面的路径是计划值, 不核对
+SCAN_FILES = ("requirements.md", "coverage.md", "style-and-score.md", "storyboard.md")
 PATH_RE = re.compile(r"(?:prompts|temp|audio|out|scripts)/[A-Za-z0-9_./-]+")
 # 模板示例占位值, 不是真实交付物
 PLACEHOLDER_NAMES = {"用户文件", "成片.mp4", "用户文件路径"}
@@ -81,6 +90,10 @@ OPTIONAL_NAMES = {"sfx.wav"}
 SKIP_CHARS = set("<>*?:#")
 # 未被采用的候选行标记; 该行的音频试听片段引用记告警, 样图引用仍按悬空核对
 UNADOPTED_MARKS = ("否", "未采用")
+# whatif 预设 id 与免责第三处发布文案的校验口径
+WHATIF_PRESET_ID = "whatif"
+RELEASE_SECTION = "发布文案"
+RELEASE_FRAGMENTS = ("虚构", "示意")
 
 
 def _exists(root, rel):
@@ -110,12 +123,60 @@ def _check_globs(root, groups):
 
 
 def _iter_scan_files(root):
-    """收集单据扫描文件: prompts/ 下三张确认单"""
+    """收集单据扫描文件: prompts/ 下三张确认单, 另加工程根的分镜表"""
     d = os.path.join(root, "prompts")
-    if not os.path.isdir(d):
-        return []
-    return [os.path.join(d, n) for n in sorted(os.listdir(d))
-            if n in SCAN_FILES]
+    files = [os.path.join(d, n) for n in sorted(os.listdir(d))
+             if n in SCAN_FILES] if os.path.isdir(d) else []
+    storyboard = os.path.join(root, "storyboard.md")
+    if os.path.isfile(storyboard):
+        files.append(storyboard)
+    return files
+
+
+def _read_text(path):
+    try:
+        return open(path, encoding="utf-8").read()
+    except OSError:
+        return ""
+
+
+def _project_preset_id(root):
+    """读工程 PRESET.md/preset.md 的 frontmatter id; 读不到返回 None"""
+    for name in ("PRESET.md", "preset.md"):
+        text = _read_text(os.path.join(root, name))
+        if not text:
+            continue
+        for line in text.splitlines():
+            line = line.strip()
+            if line == "---":
+                continue
+            key, _, val = line.partition(":")
+            if key.strip() == "id":
+                return val.strip().strip("\"'")
+    return None
+
+
+def _section_body(text, heading):
+    """取某标题小节的正文, 到下一个标题行为止"""
+    body, capture = [], False
+    for line in text.splitlines():
+        if line.strip().startswith("#"):
+            if capture:
+                break
+            capture = line.strip().lstrip("#").strip() == heading
+            continue
+        if capture:
+            body.append(line)
+    return "\n".join(body)
+
+
+def _release_copy_ok(root):
+    """whatif 免责第三处: credits.md 发布文案小节或 release.md 含免责句式关键片段"""
+    release = _read_text(os.path.join(root, "release.md"))
+    if release and all(f in release for f in RELEASE_FRAGMENTS):
+        return True
+    section = _section_body(_read_text(os.path.join(root, "credits.md")), RELEASE_SECTION)
+    return bool(section) and all(f in section for f in RELEASE_FRAGMENTS)
 
 
 def _extract_refs(text):
@@ -125,13 +186,15 @@ def _extract_refs(text):
     """
     refs = []
     for line in text.splitlines():
-        is_example = "例 " in line or "例`" in line
+        is_example = "例 " in line or "例`" in line or "<" in line
         unadopted = any(mark in line for mark in UNADOPTED_MARKS)
         for m in PATH_RE.finditer(line):
             tok = m.group(0).rstrip(".,);，。、")
             if tok.endswith("/"):
                 continue
-            if any(c in tok for c in SKIP_CHARS):
+            # 通配符与尖括号占位被正则字符类截断, 回看命中点尾字符
+            tail = line[m.end():m.end() + 1]
+            if any(c in tok for c in SKIP_CHARS) or tail in SKIP_CHARS:
                 continue
             base = os.path.basename(tok)
             if base in PLACEHOLDER_NAMES or base in OPTIONAL_NAMES:
@@ -168,19 +231,27 @@ def scan_dangling(root):
                 continue
             if not _exists(root, ref):
                 item = {"file": rel_file, "ref": ref}
-                if unadopted and not ref.endswith(".png"):
+                # 分镜表混排命令模板与计划路径, 悬空只告警; 成片留证交付阶段才存在;
+                # 未采用候选的非样图引用; 均只告警
+                if (rel_file == "storyboard.md" or ref.startswith("out/")
+                        or (unadopted and not ref.endswith(".png"))):
                     dangling_warn.append(item)
                 else:
                     dangling.append(item)
     return dangling, dangling_warn
 
 
-def audit(root):
+def audit(root, allow_missing_candidates=False):
     """跑全部校验, 返回结果 dict"""
     missing, warnings = [], []
 
     for label, rel in REQUIRED_FILES:
-        if not _exists(root, rel):
+        if _exists(root, rel):
+            continue
+        # 旧工程兼容: 显式放行候选记录缺件, 降为告警而非失败
+        if allow_missing_candidates and rel == "STYLE_candidates.md":
+            warnings.append({"label": label, "paths": [rel]})
+        else:
             missing.append({"label": label, "paths": [rel]})
 
     m, _ = _check_one_of(root, REQUIRED_ONE_OF)
@@ -196,6 +267,10 @@ def audit(root):
     for item in dangling_warn:
         warnings.append({"label": "未采用候选的悬空引用", "paths": [item["ref"]],
                          "file": item["file"]})
+
+    if _project_preset_id(root) == WHATIF_PRESET_ID and not _release_copy_ok(root):
+        missing.append({"label": "whatif 发布文案 (免责第三处)",
+                        "paths": ["credits.md#发布文案", "release.md"]})
 
     ok = not missing and not dangling
     return {
@@ -234,6 +309,8 @@ def main(argv=None):
     ap.add_argument("project", help="工程目录 (含 prompts/, script.md, storyboard.md 等)")
     ap.add_argument("--json", dest="json_path", default=None,
                     help="把校验报告写成 JSON 到指定路径")
+    ap.add_argument("--allow-missing-candidates", action="store_true",
+                    help="旧工程兼容: 缺 STYLE_candidates.md 降为告警, 不判失败")
     a = ap.parse_args(argv)
 
     root = a.project
@@ -241,7 +318,7 @@ def main(argv=None):
         print("工程目录不存在或不是目录: %s" % root)
         return 2
 
-    report = audit(root)
+    report = audit(root, allow_missing_candidates=a.allow_missing_candidates)
     _print_report(report)
 
     if a.json_path:

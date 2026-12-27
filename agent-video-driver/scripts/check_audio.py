@@ -12,12 +12,17 @@
   削波            f32 解码样本绝对值不顶到 ±1.0
   LRA             只读数不判 (门槛常量待 video_conf 补充, 见报告遗留项)
 
+口径档位 (--stage):
+  final (缺省) 成片闭环后复测: 响度/真峰/削波都按硬门槛, 出界即不合格
+  stem         混音前配乐 stem: 响度/真峰出界只记待闭环提示, 不拦交付;
+               削波等硬错误仍判不合格, 真峰量不出来也不放行
+
 量测口径: ebur128 滤镜出集成响度, LRA 与真峰; f32le 解码后逐样本扫削波与峰值.
 单声道, 立体声, 24-bit WAV 与 ffmpeg 可解码的 MP3 等都由 ffmpeg 统一解码,
 脚本本身不按声道数或位宽硬编码, 不强依赖 numpy.
 
-退出码: 0 达标; 1 判据不合格; 2 用法或环境错误 (缺 ffmpeg/ffprobe, 文件读不了,
-量测结果不完整).
+退出码: 0 达标或 stem 档仅剩待闭环提示; 1 判据不合格; 2 用法或环境错误
+(缺 ffmpeg/ffprobe, 文件读不了, 量测结果不完整).
 """
 import argparse
 import array
@@ -149,6 +154,9 @@ def parse_args(argv):
                     help="只量从这一秒起")
     ap.add_argument("--to", dest="t_to", type=float, default=None,
                     help="只量到这一秒为止")
+    ap.add_argument("--stage", choices=("stem", "final"), default="final",
+                    help="验收档位: final 成片闭环后硬门槛 (缺省); stem 混音前, "
+                         "响度/真峰出界记待闭环提示, 削波仍硬失败")
     a = ap.parse_args(argv)
     if a.t_from is not None and a.t_to is not None and a.t_to <= a.t_from:
         ap.error("--to 必须大于 --from")
@@ -169,6 +177,10 @@ def main(argv=None):
           % (a.file, info["codec"], info["channels"] or "?",
              info["sample_rate"] or "?",
              ("%.3f" % float(info["duration"])) if info["duration"] else "?"))
+    if a.stage == "stem":
+        print("口径    : 混音前 stem; 响度/真峰出界记待闭环提示, 削波仍按硬失败")
+    else:
+        print("口径    : 成片 final; 响度/真峰/削波均按硬门槛")
 
     loud, err = ebur128(a.file, a.t_from, a.t_to)
     if err:
@@ -195,23 +207,39 @@ def main(argv=None):
     print("样本峰值: %.2f dBFS  削波样本 %d / %d"
           % (levels["peak_dbfs"], levels["clipped"], levels["samples"]))
 
-    fails = []
+    range_fails = []
+    hard_fails = []
     if lufs < _vc.LUFS_MIN or lufs > _vc.LUFS_MAX:
-        fails.append("集成响度 %.2f LUFS 落在 [%.1f, %.1f] 区间之外"
-                      % (lufs, _vc.LUFS_MIN, _vc.LUFS_MAX))
+        range_fails.append("集成响度 %.2f LUFS 落在 [%.1f, %.1f] 区间之外"
+                           % (lufs, _vc.LUFS_MIN, _vc.LUFS_MAX))
     if tp is not None and tp > _vc.TRUE_PEAK_CEILING:
-        fails.append("真峰 %.2f dBTP 超过上限 %.1f dBTP"
-                      % (tp, _vc.TRUE_PEAK_CEILING))
+        range_fails.append("真峰 %.2f dBTP 超过上限 %.1f dBTP"
+                           % (tp, _vc.TRUE_PEAK_CEILING))
     elif tp is None:
-        fails.append("真峰没量出来 (ebur128 未输出 Peak), 不能放行")
+        hard_fails.append("真峰没量出来 (ebur128 未输出 Peak), 不能放行")
     if levels["clipped"] > 0:
-        fails.append("削波: %d 个样本顶到 ±1.0, 先降电平再压限" % levels["clipped"])
+        hard_fails.append("削波: %d 个样本顶到 ±1.0, 先降电平再压限" % levels["clipped"])
 
+    pending = []
+    if a.stage == "stem":
+        pending = range_fails
+        fails = hard_fails
+    else:
+        fails = range_fails + hard_fails
+
+    if pending:
+        print("")
+        for f in pending:
+            print("[待闭环] %s (stem 档不拦交付, 混音闭环后按 final 复测)" % f)
     if fails:
         print("")
         for f in fails:
             print("[不合格] %s" % f)
         return 1
+    if pending:
+        print("")
+        print("判据通过: 无削波; 响度/真峰出界项待混音闭环后复测")
+        return 0
     print("")
     print("判据通过: 响度, 真峰与削波都在门槛内")
     return 0

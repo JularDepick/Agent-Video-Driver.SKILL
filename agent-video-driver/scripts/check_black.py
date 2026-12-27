@@ -10,7 +10,7 @@
   真空场: mean < BLANK_LUMA (2.0) 或 uniq < BLANK_UNIQ (400)
   平板:   sat < FLAT_SAT (0.02) 且 uniq < FLAT_UNIQ (3000)
   暗底构图: 低亮度但 uniq 与饱和度达标, 复核通过, 不算空场
-  过渡短命中: 切点附近的短时长命中按过渡处理, 不计空场
+  过渡短命中: 切点附近的短时长命中按过渡处理, 不计空场, 仍抽帧走复合分类留痕
 
 退出码: 0 = 无真空场与平板; 1 = 存在真空场或平板; 2 = 用法错误, 文件缺失或 ffmpeg 不可用.
 """
@@ -41,12 +41,20 @@ MANUAL_REVIEW_S = 0.7
 
 _BLACK_RE = re.compile(r"black_start:\s*([0-9.]+).*?black_end:\s*([0-9.]+).*?black_duration:\s*([0-9.]+)")
 
+# blackdetect 像素阈值缺省值, 与历史口径一致; 深色底预设可经 --pix-th 放宽
+DEFAULT_PIX_TH = 0.10
 
-def run_blackdetect(path):
+
+def blackdetect_vf(pix_th):
+    """拼 blackdetect 滤镜串, pix_th 是被判为黑的像素亮度占比门槛"""
+    return "blackdetect=d=0.1:pix_th=%.2f" % pix_th
+
+
+def run_blackdetect(path, pix_th=DEFAULT_PIX_TH):
     """跑 blackdetect, 返回 [{start, end, duration}], 失败时返回空列表"""
     p = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", path,
-         "-vf", "blackdetect=d=0.1:pix_th=0.10", "-an", "-f", "null", "-"],
+         "-vf", blackdetect_vf(pix_th), "-an", "-f", "null", "-"],
         capture_output=True, text=True, encoding="utf-8", errors="replace")
     segs = []
     for m in _BLACK_RE.finditer(p.stderr or ""):
@@ -88,6 +96,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="复合黑场判据: blackdetect 命中段叠帧指标复核")
     ap.add_argument("video", help="成片视频路径")
     ap.add_argument("--json", help="把分段结果写到该 JSON 路径")
+    ap.add_argument("--pix-th", type=float, default=DEFAULT_PIX_TH,
+                    help="blackdetect 像素阈值, 缺省 %.2f; 深色底预设可放宽" % DEFAULT_PIX_TH)
     a = ap.parse_args(argv)
 
     if not os.path.exists(a.video):
@@ -97,8 +107,8 @@ def main(argv=None):
         print("[错误] ffmpeg 不在 PATH, 无法跑复合判据; 请人工抽帧复核")
         return 2
 
-    segs = run_blackdetect(a.video)
-    result = {"video": a.video, "segments": []}
+    segs = run_blackdetect(a.video, a.pix_th)
+    result = {"video": a.video, "pix_th": a.pix_th, "segments": []}
     bad = False
     tmpdir = tempfile.mkdtemp(prefix="check_black_")
     try:
@@ -109,12 +119,18 @@ def main(argv=None):
                 verdict, kind, note = "过渡短命中", "transition", \
                     "时长 %.3fs 在上限 %.2fs 内, 按切点过渡处理" % (
                         seg["duration"], TRANSITION_MAX_S)
+                # 短命中仍抽帧走复合分类, 结论留痕; 过渡段本身不计空场
+                cv, cnote, ckind = classify(met)
+                note += "; 复合分类: %s (%s)" % (cv, cnote)
+                classified = ckind
             else:
                 verdict, note, kind = classify(met)
+                classified = kind
             manual = seg["duration"] >= MANUAL_REVIEW_S
             entry = {"start": seg["start"], "end": seg["end"],
                      "duration": seg["duration"], "verdict": verdict, "kind": kind,
-                     "note": note, "metrics": met, "manual_review": manual}
+                     "classified": classified, "note": note, "metrics": met,
+                     "manual_review": manual}
             result["segments"].append(entry)
             if kind in ("blank", "flat"):
                 bad = True

@@ -111,7 +111,7 @@ def collect_scopes(tree):
                 scopes.setdefault(id(child), (func, cur))
             visit_exprs(child, cur, func)
 
-    def walk_stmts(stmts, cur, func):
+    def walk_stmts(stmts, cur, func, gid=None):
         # pending 累积前面所有 return 收尾守卫的 after 标签: 链式 `if sub==0: ...; return`
         # 接 `if sub==1: ...; return` 时, 兜底语句是每一条守卫的 after 侧, 只挂第一条
         # 会让后两条守卫的分支漏判互斥, 跨屏元素被当成同屏硬撞
@@ -121,23 +121,34 @@ def collect_scopes(tree):
             st = stmts[i]
             if isinstance(st, ast.If):
                 nid = id(st)
+                g = gid or nid
                 term = _is_terminating(st.body)
                 base = cur | pending
                 for s2 in st.body:
-                    walk_stmt(s2, base | {("in", nid)}, func)
+                    walk_stmt(s2, base | {("in", nid), ("inchain", g)}, func)
                 for s2 in st.orelse:
-                    walk_stmt(s2, base | {("else", nid)}, func)
+                    walk_stmt(s2, base | {("else", nid), ("elsechain", g)}, func, g)
                 if term:
                     pending.add(("after", nid))
             else:
                 walk_stmt(st, cur | pending, func)
             i += 1
 
-    def walk_stmt(st, cur, func):
+    def walk_stmt(st, cur, func, gid=None):
         inner = func
         if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
             inner = st.name
         visit_exprs(st, cur, inner)
+        if isinstance(st, ast.If):
+            # 嵌套 If 自己的 body/orelse 也要挂本层 nid 标签, 否则 elif 链内层
+            # 分支的标签会丢, 非相邻分支配对时匹配不上
+            nid = id(st)
+            g = gid or nid
+            for s2 in st.body:
+                walk_stmt(s2, cur | {("in", nid), ("inchain", g)}, inner)
+            for s2 in st.orelse:
+                walk_stmt(s2, cur | {("else", nid), ("elsechain", g)}, inner, g)
+            return
         for lst in _stmt_lists(st):
             walk_stmts(lst, cur, inner)
 
@@ -146,7 +157,13 @@ def collect_scopes(tree):
 
 
 def exclusive(tags_a, tags_b):
-    """两个标签集合是不是互斥的 (同一个 if 的两侧)"""
+    """两个标签集合是不是互斥的 (同一个 if 的两侧, 或同一条 elif 链的两侧)"""
+    a_in = {g for s, g in tags_a if s in ("in", "inchain")}
+    a_else = {g for s, g in tags_a if s in ("else", "elsechain")}
+    b_in = {g for s, g in tags_b if s in ("in", "inchain")}
+    b_else = {g for s, g in tags_b if s in ("else", "elsechain")}
+    if a_in & b_else or a_else & b_in:
+        return True
     for side_a, x in tags_a:
         for side_b, y in tags_b:
             if x != y:
@@ -210,6 +227,37 @@ def module_constants(path):
     return scalars, dicts
 
 
+def _bind_local(tgt, value, out):
+    """单个赋值目标绑进局部表: 支持 Name 与元组解包"""
+    if isinstance(tgt, ast.Name):
+        out.setdefault(tgt.id, []).append(value)
+    elif isinstance(tgt, ast.Tuple):
+        elts = value.elts if isinstance(value, ast.Tuple) else []
+        for name, elt in zip(tgt.elts, elts):
+            if isinstance(name, ast.Name):
+                out.setdefault(name.id, []).append(elt)
+
+
+def collect_locals(func_node):
+    """函数体内的局部赋值表: 名字 -> 取值节点列表 (按出现顺序), 不含嵌套函数与形参"""
+    out = {}
+
+    def walk(stmts):
+        for st in stmts:
+            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if isinstance(st, ast.Assign):
+                for tgt in st.targets:
+                    _bind_local(tgt, st.value, out)
+            elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
+                _bind_local(st.target, st.value, out)
+            for lst in _stmt_lists(st):
+                walk(lst)
+
+    walk(func_node.body)
+    return out
+
+
 class Resolver:
     """
     把 ast 表达式解析成数值 / 字符串 / 容器
@@ -218,12 +266,35 @@ class Resolver:
     场景模块优先于 theme.py: 工程里允许在场景模块顶部覆盖某个主题常量
     """
 
-    def __init__(self, layers, dict_layers, cv, overrides=None):
+    def __init__(self, layers, dict_layers, cv, overrides=None, locals_=None):
         self.layers = layers
         self.dict_layers = dict_layers
         self.cv = cv
         self.overrides = overrides or {}
+        self.locals = locals_ or {}
+        self.current_func = None
         self.depth = 0
+
+    def local_value(self, key):
+        """当前函数体内的局部赋值回溯; 算不出来返回 None, 交回常量层继续找"""
+        if not self.current_func or self.depth > 8:
+            return None
+        self.depth += 1
+        try:
+            for node in reversed(self.locals.get(self.current_func, {}).get(key, [])):
+                v = self.value(node)
+                if v is not None:
+                    return v
+        finally:
+            self.depth -= 1
+        return None
+
+    def local_node(self, key):
+        """取局部绑定的原始节点 (供 fit_size 这类需要按调用形式反解的场景)"""
+        if not self.current_func:
+            return None
+        nodes = self.locals.get(self.current_func, {}).get(key, [])
+        return nodes[-1] if nodes else None
 
     def value(self, node):
         if node is None:
@@ -314,6 +385,9 @@ class Resolver:
         return None
 
     def name(self, key):
+        v = self.local_value(key)
+        if v is not None:
+            return v
         v = self.project_value(key)
         if v is not None:
             return v
@@ -415,6 +489,34 @@ def cap_baseline(kind, size, cy, cap, fonts):
     return cy - (top + bot) / 2.0
 
 
+def resolve_fit_size(node, resolver, fonts, ss):
+    """反解 cv.fit_size(text, target_w, kind=...) 调用得到字号; 不是该形式返回 None"""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "fit_size"):
+        return None
+    if not node.args:
+        return None
+    text = resolver.value(node.args[0])
+    if not isinstance(text, str):
+        return None
+    tw = resolver.value(node.args[1]) if len(node.args) >= 2 else None
+    if tw is None:
+        kw = kwarg(node, "target_w") or kwarg(node, "w")
+        tw = resolver.value(kw) if kw is not None else None
+    if tw is None:
+        return None
+    kind = DEFAULT_KIND
+    kn = kwarg(node, "kind")
+    if kn is not None:
+        kv = resolver.value(kn)
+        if isinstance(kv, str):
+            kind = kv
+    track = resolver.value(kwarg(node, "track")) or 0.0
+    hi = resolver.value(kwarg(node, "hi"))
+    kwargs = {"hi": float(hi)} if hi is not None else {}
+    return fit_size(text, tw, kind, fonts, track, ss, **kwargs)
+
+
 def collect_blocks(path, resolver, fonts, extra_calls, ss):
     """扫出全部文字绘制调用, 返回 (已解析块, 未解析清单)"""
     with open(path, "r", encoding="utf-8") as f:
@@ -422,6 +524,11 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
     tree = ast.parse(text, filename=path)
     src_lines = text.splitlines()
     scopes = collect_scopes(tree)
+    locals_map = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            locals_map[node.name] = collect_locals(node)
+    resolver.locals = locals_map
     names = dict(TEXT_CALLS)
     for extra in extra_calls:
         names[extra] = {"size": 2}
@@ -494,6 +601,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
         line = node.lineno
         snippet = source_line(src_lines, node)
         scope = scopes.get(id(node), ("<module>", ()))
+        resolver.current_func = scope[0]
 
         def push(b):
             b["func"] = scope[0]
@@ -503,6 +611,22 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
         def bail(why, s_hint=""):
             unresolved.append({"line": line, "call": fn.attr, "why": why,
                                "text": s_hint, "source": snippet})
+
+        def resolve_size(size_node):
+            """字号回溯: 常量/算术 -> fit_size 调用 -> 局部绑定的 fit_size 调用"""
+            if size_node is None:
+                return None
+            v = resolver.value(size_node)
+            if v is not None:
+                return v
+            v = resolve_fit_size(size_node, resolver, fonts, ss)
+            if v is not None:
+                return v
+            if isinstance(size_node, ast.Name):
+                bound = resolver.local_node(size_node.id)
+                if bound is not None:
+                    return resolve_fit_size(bound, resolver, fonts, ss)
+            return None
 
         pos = node.args[0] if len(node.args) >= 1 else (
             kwarg(node, "xy") or kwarg(node, "pos") or kwarg(node, "p"))
@@ -525,7 +649,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
             continue
 
         kind_node = kwarg(node, "kind")
-        kind = kind_node.value if isinstance(kind_node, ast.Constant) else DEFAULT_KIND
+        kind = resolver.value(kind_node) if kind_node is not None else None
         if not isinstance(kind, str):
             kind = DEFAULT_KIND
 
@@ -536,7 +660,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
                 continue
             size_node = kwarg(node, "size") or (
                 node.args[spec["size"]] if len(node.args) > spec["size"] else None)
-            size = resolver.value(size_node) if size_node is not None else None
+            size = resolve_size(size_node)
             if size is None:
                 bail("rich 的字号算不出数值")
                 continue
@@ -606,7 +730,7 @@ def collect_blocks(path, resolver, fonts, extra_calls, ss):
 
         size_node = kwarg(node, "size") or (
             node.args[spec["size"]] if len(node.args) > spec["size"] else None)
-        size = resolver.value(size_node) if size_node is not None else None
+        size = resolve_size(size_node)
         if size is None:
             bail("字号算不出数值", s)
             continue

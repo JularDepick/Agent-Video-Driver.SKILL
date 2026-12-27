@@ -232,10 +232,17 @@ def src_to_video(segs, src_bar):
 
 
 def video_to_src(segs, total):
-    """视频小节号 (0 基) 到原曲小节号 (0 基) 的逐小节映射, 长度等于 total"""
+    """视频小节号 (0 基) 到原曲小节号 (0 基) 的逐小节映射, 长度等于 total.
+    闭合段长度按剩余小节数截断, 越界部分告警丢弃, 不写出映射."""
     out = []
-    for v0, s0, n in segs:
-        cnt = (total - v0) if n is None else n
+    for idx, (v0, s0, n) in enumerate(segs):
+        if n is None:
+            cnt = total - v0
+        else:
+            cnt = min(n, max(total - v0, 0))
+            if v0 + n > total:
+                print("[警告] 播放表第 %d 段超出总小节数 %d, 越界的 %d 小节已截断"
+                      % (idx + 1, total, v0 + n - total))
         out.extend(s0 + k for k in range(max(cnt, 0)))
     return out
 
@@ -244,9 +251,14 @@ def bars_plan_of(segs, total):
     """bars_plan 的 json 形式, 小节号 0 基, open 标记这一段是不是开放尾段"""
     out = []
     for v0, s0, n in segs:
-        out.append({"video_bar": v0, "source_bar": s0,
-                    "bars": (total - v0) if n is None else n, "open": n is None})
+        bars = (total - v0) if n is None else min(n, max(total - v0, 0))
+        out.append({"video_bar": v0, "source_bar": s0, "bars": bars, "open": n is None})
     return out
+
+
+def source_map_ok(src_map, music_bars):
+    """写 plan 前的长度不变量: source_bars 必须与 bars 等长, 否则 plan 内部不一致"""
+    return len(src_map) == music_bars
 
 
 def music_cut_cmd(segs, music_bars, miss):
@@ -593,6 +605,10 @@ def main():
     fill_rest(screens, scenes, free_start, music_bars, a.meter, lead)
 
     src_map = video_to_src(segs, music_bars) if segs is not None else list(range(music_bars))
+    if not source_map_ok(src_map, music_bars):
+        print("播放表映射不一致: source_bars 长度 %d, 应为 %d 小节; 未写 plan, 请收紧 --bars 或 --source-bars"
+              % (len(src_map), music_bars))
+        return 2
     duration = music_bars * bar
     plan = {"bpm": a.bpm, "beat": round(beat, 6), "bar": round(bar, 6), "meter": a.meter,
             "bars": music_bars, "fps": a.fps, "duration": round(duration, 6), "scenes": []}
@@ -637,7 +653,9 @@ def main():
     if segs is not None:
         print("播放表 (1 基, 逐小节映射见 plan.json 的 source_bars):")
         for v0, s0, n in segs:
-            cnt = (music_bars - v0) if n is None else n
+            cnt = (music_bars - v0) if n is None else min(n, max(music_bars - v0, 0))
+            if cnt <= 0:
+                continue
             if n is None:
                 src_txt = "%d-end (开放尾段, 按排程所需截到原曲第 %d 小节)" % (s0 + 1, s0 + cnt)
             else:

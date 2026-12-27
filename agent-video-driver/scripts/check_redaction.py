@@ -17,8 +17,10 @@
   文本类   md/txt/html/xml/json/py/csv/srt/vtt/ass/mmd/yaml/yml/js/ps1/bat/env/sh/cmd
   zip 容器 docx/pptx/xlsx/odt/epub/zip: 扫内部 XML/rels/txt 部件
   PDF      解 FlateDecode 流后扫文本
-  PNG      扫 tEXt/zTXt/iTXt 文本块
+  图片     png 扫 tEXt/zTXt/iTXt 文本块; jpg/jpeg 扫 COM 注释与 EXIF APP1 段
+  音频     wav 扫 LIST/INFO 标签; mp3 扫 ID3v2 文本帧与 ID3v1 尾部标签
   视频     mp4/mov/webm: 扫 moov/udta 里的 ASCII 元数据串
+  中间件   npz 为代码生成数组包, 零素材路线标 N/A 白名单; 有源路线进未覆盖清单人工确认
 其余类型进「未覆盖清单」, 打印并落报告, 不静默跳过; 未覆盖项需人工确认.
 
 词表推导来源 (--meta 给定文件时):
@@ -45,7 +47,9 @@ TEXT_EXTS = (".md", ".txt", ".html", ".htm", ".xml", ".json", ".py", ".csv",
              ".bat", ".cmd", ".env", ".sh")
 ZIP_EXTS = (".docx", ".pptx", ".xlsx", ".odt", ".epub", ".zip")
 PDF_EXTS = (".pdf",)
-IMAGE_EXTS = (".png",)
+IMAGE_EXTS = (".png", ".jpg", ".jpeg")
+AUDIO_EXTS = (".wav", ".mp3", ".ogg", ".m4a", ".flac")
+NPZ_EXTS = (".npz",)
 VIDEO_EXTS = (".mp4", ".mov", ".webm")
 SKIP_DIRS = ("__pycache__", ".git")
 MAX_HINT = 64
@@ -114,12 +118,16 @@ def words_from_text(path):
     return words
 
 
-def residuals_in_text(path):
-    """无源路线: 从单个文本交付物抽邮箱与手机号残留线索"""
-    text = decode_guess(open(path, "rb").read())
+def residuals_in_string(text):
+    """从一段文本抽邮箱与手机号残留线索"""
     out = [m.group(0) for m in EMAIL_RE.finditer(text)]
     out += [m.group(0) for m in PHONE_RE.finditer(text)]
     return out
+
+
+def residuals_in_text(path):
+    """无源路线: 从单个文本交付物抽邮箱与手机号残留线索"""
+    return residuals_in_string(decode_guess(open(path, "rb").read()))
 
 
 def derive_words(meta):
@@ -227,6 +235,73 @@ def _png_text(raw):
     return b"\n".join(chunks)
 
 
+def _jpeg_text(raw):
+    """JPEG 文本: COM 注释段与 EXIF APP1 段里的字符串; 压缩像素数据不扫"""
+    chunks = []
+    if raw[:2] != b"\xff\xd8":
+        return b""
+    pos, n = 2, len(raw)
+    while pos + 4 <= n:
+        if raw[pos] != 0xFF:
+            break
+        marker = raw[pos + 1]
+        if marker == 0xD9 or 0xD0 <= marker <= 0xD7:
+            break
+        if marker in (0xD8,):
+            pos += 2
+            continue
+        seglen = int.from_bytes(raw[pos + 2:pos + 4], "big")
+        data = raw[pos + 4:pos + 2 + seglen]
+        if marker == 0xFE or marker == 0xE1:
+            chunks.append(data)
+        pos += 2 + seglen
+    return b"\n".join(chunks)
+
+
+def _wav_text(raw):
+    """WAV 元数据: LIST/INFO 标签块与常见 INFO 字段"""
+    chunks = []
+    if raw[:4] != b"RIFF":
+        return b""
+    pos = 12
+    while pos + 8 <= len(raw):
+        cid = raw[pos:pos + 4]
+        csize = int.from_bytes(raw[pos + 4:pos + 8], "little")
+        data = raw[pos + 8:pos + 8 + csize]
+        if cid == b"LIST" and data[:4] == b"INFO":
+            chunks.append(data)
+        elif cid in (b"IART", b"INAM", b"ICOP", b"ICMT", b"ISFT", b"ICRD"):
+            chunks.append(data)
+        pos += 8 + csize + (csize & 1)
+    return b"\n".join(chunks)
+
+
+def _mp3_text(raw):
+    """MP3 元数据: ID3v2 文本帧与 ID3v1 尾部标签"""
+    chunks = []
+    if raw[:3] == b"ID3":
+        size = (((raw[6] & 0x7F) << 21) | ((raw[7] & 0x7F) << 14)
+                | ((raw[8] & 0x7F) << 7) | (raw[9] & 0x7F))
+        pos, end = 10, 10 + size
+        while pos + 10 <= end:
+            fid = raw[pos:pos + 4]
+            if not fid or fid == b"\x00\x00\x00\x00":
+                break
+            fsize = int.from_bytes(raw[pos + 4:pos + 8], "big")
+            data = raw[pos + 10:pos + 10 + fsize]
+            if fid[:1] == b"T" or fid in (b"COMM", b"USLT"):
+                chunks.append(data[1:] if data else data)
+            pos += 10 + fsize
+    if len(raw) >= 128 and raw[-128:-125] == b"TAG":
+        tail = raw[-128:]
+        chunks += [tail[3:33], tail[33:63], tail[63:93]]
+    return b"\n".join(chunks)
+
+
+def _audio_text(raw, ext):
+    return _wav_text(raw) if ext == ".wav" else _mp3_text(raw)
+
+
 def _video_text(raw):
     """视频元数据: 抽 ASCII 可打印串; 画面与音轨里的文字本就不在元数据反查范围"""
     return b"\n".join(re.findall(rb"[\x20-\x7e]{4,}", raw))
@@ -236,7 +311,7 @@ def scan_file(path, words):
     """
     扫单个交付文件, 返回 (hits, category, uncovered_reason)
 
-    category 取 text/zip/pdf/png/video/unknown; unknown 时 hits 为空且
+    category 取 text/zip/pdf/image/audio/video/npz/unknown; unknown 时 hits 为空且
     uncovered_reason 说明为什么没扫, 调用方必须把它列进未覆盖清单.
     """
     ext = os.path.splitext(path)[1].lower()
@@ -267,7 +342,12 @@ def scan_file(path, words):
     if ext in PDF_EXTS:
         return hits_in_text(decode_guess(_pdf_text(raw)), words), "pdf", ""
     if ext in IMAGE_EXTS:
-        return hits_in_text(decode_guess(_png_text(raw)), words), "png", ""
+        text = _png_text(raw) if ext == ".png" else _jpeg_text(raw)
+        return hits_in_text(decode_guess(text), words), "image", ""
+    if ext in AUDIO_EXTS:
+        return hits_in_text(decode_guess(_audio_text(raw, ext)), words), "audio", ""
+    if ext in NPZ_EXTS:
+        return [], "npz", "代码生成中间件 (npz), 载荷为数组, 未扫文本"
     if ext in VIDEO_EXTS:
         return hits_in_text(decode_guess(_video_text(raw)), words), "video", ""
     return [], "unknown", "扩展名 %s 未实现反查, 需人工确认" % ext
@@ -365,6 +445,13 @@ def main(argv=None):
                 residuals |= words_from_zip_meta(p)
             elif ext in TEXT_EXTS:
                 residuals.update(residuals_in_text(p))
+            elif ext in AUDIO_EXTS:
+                residuals.update(residuals_in_string(
+                    decode_guess(_audio_text(open(p, "rb").read(), ext))))
+            elif ext in IMAGE_EXTS:
+                raw = open(p, "rb").read()
+                text = _png_text(raw) if ext == ".png" else _jpeg_text(raw)
+                residuals.update(residuals_in_string(decode_guess(text)))
         words = sorted({w.strip() for w in residuals if len(w.strip()) >= 2},
                         key=lambda s: (-len(s), s))
         src = "无源素材, 去敏 N/A; 交付物自身残留线索 %d 条" % len(words)
@@ -379,7 +466,8 @@ def main(argv=None):
     n_scanned = 0
     for p in targets:
         hits, category, reason = scan_file(p, words)
-        if category == "unknown":
+        # 零素材路线: npz 中间件标 N/A 白名单; 有源路线仍进未覆盖清单人工确认
+        if category == "unknown" or (category == "npz" and not a.no_source):
             uncovered.append((p, reason))
             continue
         n_scanned += 1

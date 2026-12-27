@@ -201,11 +201,18 @@ def load_plan(path=None):
 SEG_OF = load_plan() or SEG_OF_DEMO
 
 
-def caption(c, lb, k, text, color=TXT, size=SIZE_CAPTION, y=884.0, en=None):
-    """中文主字幕 + 可选的英文副字幕 (vke 双语字幕带), 两行都按拍淡入"""
-    cv.caption(c, lb, k, text, color=color, size=size, y=y, kind=FONT_TEXT)
+def caption(c, t, text, en=None, color=TXT, size=SIZE_CAPTION, y=884.0, k=1.0):
+    """中文主字幕 + 可选的英文副字幕 (vke 双语字幕带), 两行都按屏内拍淡入.
+    阈拍从本屏起点起算: 幕内拍阈会让幕内拍数不足 k 的短屏字幕整屏缺席,
+    故这里按当前屏起点重算局部拍, 不再传幕内拍."""
+    kk = act_of(t)
+    starts = screen_starts(kk)
+    i = sub(t)
+    s0 = starts[i] if 0 <= i < len(starts) else starts[0]
+    lb_s = (t - s0) / BEAT
+    cv.caption(c, lb_s, k, text, color=color, size=size, y=y, kind=FONT_TEXT)
     if en:
-        a = cv.beat_on(lb, k + 0.25, 0.5)
+        a = cv.beat_on(lb_s, k + 0.25, 0.5)
         if a > 0:
             c.text((cv.W / 2, y + 56), en, SIZE_CAPTION_EN, DIM, a * 0.95,
                    anchor="mm", kind=FONT_TEXT)
@@ -235,8 +242,8 @@ def s_title(c, t):
         # 类 PPT 的副标题下划线按拍生长
         w = cv.W * 0.18 * cv.eo(b)
         c.gline((cv.W / 2 - w, 640), (cv.W / 2 + w, 640), ACC2, 2.4, b * 0.8, glow=0.4)
-    caption(c, lb, 5.0, "一句点题的短句", DIM, SIZE_NOTE, y=800,
-            en="One line that frames the idea")
+    caption(c, t, "一句点题的短句", en="One line that frames the idea",
+            color=DIM, size=SIZE_NOTE, y=800)
 
 
 def s_chart(c, t):
@@ -264,8 +271,8 @@ def s_chart(c, t):
                     c.disc((372, y + 6), 9, ACC, ra * 0.95)
                     c.text((404, y), line, SIZE_NOTE + 6, TXT, ra * 0.95,
                            anchor="lm", kind=FONT_TEXT)
-        caption(c, lb, 6.0, "三件事按拍一条条出现", TXT, SIZE_CAPTION,
-                en="Three points come in one beat at a time")
+        caption(c, t, "三件事按拍一条条出现", en="Three points come in one beat at a time",
+                color=TXT, size=SIZE_CAPTION)
         return
     pa = cv.beat_on(lb, 1.0, 0.8)
     if pa > 0:
@@ -285,8 +292,8 @@ def s_chart(c, t):
         if la > 0:
             c.text((x0 + 12, y0 + 18), "图示卡: 曲线跟着字幕长出来", SIZE_NOTE + 4, ACC2,
                    la * 0.95, anchor="lm", kind=FONT_TEXT)
-    caption(c, lb, 8.0, "结论写这里", TXT, SIZE_CAPTION,
-            en="The conclusion goes here")
+    caption(c, t, "结论写这里", en="The conclusion goes here",
+            color=TXT, size=SIZE_CAPTION)
 
 def s_final(c, t):
     """结语卡: 第三幕独立收尾屏, 落结论主句与一句收束; 不复用第二幕要点卡/图表卡版式"""
@@ -304,8 +311,8 @@ def s_final(c, t):
     if b > 0:
         c.text((cv.W / 2, cv.H * 0.60), "一句收束的短句", SIZE_SUB, ACC, b * 0.95,
                anchor="mm", kind=FONT_TEXT)
-    caption(c, lb, 5.0, "收束字幕", DIM, SIZE_NOTE, y=cv.H * 0.80,
-            en="Closing line")
+    caption(c, t, "收束字幕", en="Closing line",
+            color=DIM, size=SIZE_NOTE, y=cv.H * 0.80)
 
 
 SCENES = [s_title, s_chart, s_final]

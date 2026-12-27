@@ -37,9 +37,22 @@ SKELETON = {
     "temp/score_env.npz": "env",
     "temp/qa/audio_bars.md": "# 逐小节表",
     "STYLE.md": "# 风格牌面",
+    "STYLE_candidates.md": "# 候选记录",
     "temp/preview_intro.mp4": "mp4",
     "temp/qa/psnr.json": "{}",
 }
+
+WHATIF_PRESET_MD = (
+    "---\n"
+    "id: whatif\n"
+    "name: 假如xxxx (架空地图推演)\n"
+    "---\n"
+)
+RELEASE_SECTION = (
+    "## 发布文案\n\n"
+    "本片为架空世界题材地图动画. 片中事件均为虚构, 地图旗帜标记仅作剧情示意, "
+    "不作为现实疆界或军事部署的依据.\n"
+)
 
 
 def _make_project(tmp_path, files=None, style_sheet=""):
@@ -59,12 +72,18 @@ def _make_project(tmp_path, files=None, style_sheet=""):
     return root
 
 
-def _run(root, json_path=None):
+def _run(root, json_path=None, extra=None):
     cmd = [sys.executable, SCRIPT, str(root)]
     if json_path:
         cmd += ["--json", str(json_path)]
+    if extra:
+        cmd += extra
     return subprocess.run(cmd, capture_output=True, text=True,
                          encoding="utf-8", errors="replace")
+
+
+def _write_preset(root, preset_id="whatif"):
+    (root / "PRESET.md").write_text(WHATIF_PRESET_MD, encoding="utf-8")
 
 
 def _load_report(tmp_path, name="report.json"):
@@ -99,6 +118,56 @@ def test_missing_audio_bars_exit_one(tmp_path):
     assert res.returncode == 1, res.stdout + res.stderr
     report = _load_report(tmp_path)
     assert any("audio_bars" in item["label"] for item in report["missing"])
+
+
+def test_missing_style_candidates_exit_one(tmp_path):
+    root = _make_project(tmp_path)
+    (root / "STYLE_candidates.md").unlink()
+    res = _run(root, tmp_path / "report.json")
+    assert res.returncode == 1, res.stdout + res.stderr
+    report = _load_report(tmp_path)
+    labels = [item["label"] for item in report["missing"]]
+    assert any("候选记录" in label for label in labels)
+
+
+def test_missing_style_candidates_allowed_flag_warns(tmp_path):
+    root = _make_project(tmp_path)
+    (root / "STYLE_candidates.md").unlink()
+    res = _run(root, tmp_path / "report.json", extra=["--allow-missing-candidates"])
+    assert res.returncode == 0, res.stdout + res.stderr
+    report = _load_report(tmp_path)
+    assert report["missing"] == []
+    assert any("候选记录" in item["label"] for item in report["warnings"])
+
+
+def test_whatif_release_copy_in_credits_passes(tmp_path):
+    root = _make_project(tmp_path)
+    _write_preset(root)
+    (root / "credits.md").write_text("# 素材署名\n\n" + RELEASE_SECTION, encoding="utf-8")
+    res = _run(root, tmp_path / "report.json")
+    assert res.returncode == 0, res.stdout + res.stderr
+    report = _load_report(tmp_path)
+    assert report["missing"] == []
+
+
+def test_whatif_release_copy_missing_fails(tmp_path):
+    root = _make_project(tmp_path)
+    _write_preset(root)
+    res = _run(root, tmp_path / "report.json")
+    assert res.returncode == 1, res.stdout + res.stderr
+    report = _load_report(tmp_path)
+    labels = [item["label"] for item in report["missing"]]
+    assert any("发布文案" in label for label in labels)
+
+
+def test_whatif_release_copy_release_md_passes(tmp_path):
+    root = _make_project(tmp_path)
+    _write_preset(root)
+    (root / "release.md").write_text(RELEASE_SECTION, encoding="utf-8")
+    res = _run(root, tmp_path / "report.json")
+    assert res.returncode == 0, res.stdout + res.stderr
+    report = _load_report(tmp_path)
+    assert report["missing"] == []
 
 
 def test_dangling_sample_image_exit_one(tmp_path):

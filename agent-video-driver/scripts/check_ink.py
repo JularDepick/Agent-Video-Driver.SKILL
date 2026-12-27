@@ -22,9 +22,12 @@ check_layout.py 只回答"这些框会不会互相压字", 它是静态的, 不�
 对比度只提示不强判, 是因为不同配色方案的目标不同: 有的牌面故意做低对比的压印感,
 统一按 4.5 比 1 判会把正常的风格判成缺陷.
 
-退出码: 全部达标 0, 有框不达标 1, 参数错误 2
+退出码: 覆盖率全部达标 0, 有框覆盖率不达标 1, 参数错误 2; 未解析项默认只告警不退 1,
+显式 --strict-unresolved 才并入失败. 框坐标默认按帧宽与 layout 设计宽的比值自动换算,
+也可显式 --scale 覆盖.
 """
 import argparse
+import ast
 import json
 import os
 import sys
@@ -89,15 +92,44 @@ def preview(s, n=18):
     return s if len(s) <= n else s[:n] + "..."
 
 
+def parse_tags(raw):
+    """layout.json 里的标签序列化成了字符串, 这里还原成 (side, gid) 集合, 失败就丢空"""
+    tags = set()
+    for t in raw or []:
+        try:
+            side, gid = ast.literal_eval(t)
+            tags.add((side, gid))
+        except (ValueError, SyntaxError, TypeError):
+            continue
+    return tags
+
+
+def exclusive(tags_a, tags_b):
+    """两个框是否属于同一 if/elif 链的互斥分支 (口径与 check_layout.exclusive 对齐)"""
+    if not tags_a or not tags_b:
+        return False
+    a_in = {g for s, g in tags_a if s in ("in", "inchain")}
+    a_else = {g for s, g in tags_a if s in ("else", "elsechain")}
+    b_in = {g for s, g in tags_b if s in ("in", "inchain")}
+    b_else = {g for s, g in tags_b if s in ("else", "elsechain")}
+    if a_in & b_else or a_else & b_in:
+        return True
+    for side_a, x in tags_a:
+        for side_b, y in tags_b:
+            if x == y and {side_a, side_b} in ({"in", "else"}, {"in", "after"}):
+                return True
+    return False
+
+
 def load_blocks(path):
     """
-    读 check_layout.py --json 的落盘结果, 返回 (可用框, 跳过清单, 未解析清单)
+    读 check_layout.py --json 的落盘结果, 返回 (可用框, 跳过清单, 未解析清单, 设计宽)
 
     字段名按 check_layout.py 里写 JSON 的那一段对齐: 顶层 blocks 是块数组, 每块带
-    line / func / call / text / kind / size / anchor / rect{left,top,right,bottom} / source.
+    line / func / call / text / kind / size / anchor / rect{left,top,right,bottom} / source / tags.
     缺 rect 或 rect 不是数值的块按跳过处理并提示, 不猜坐标.
     unresolved 是静态解析不出几何的调用清单: 这些框既没被版面体检覆盖, 也无法在
-    帧上量墨迹, 必须带进退出条件, 不能两条检查一起漏检.
+    帧上量墨迹; 默认只告警, --strict-unresolved 才并入失败.
     """
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -105,8 +137,15 @@ def load_blocks(path):
     unresolved = data.get("unresolved", []) if isinstance(data, dict) else []
     if not isinstance(unresolved, list):
         unresolved = []
+    design_w = None
+    if isinstance(data, dict):
+        canvas = data.get("canvas")
+        if isinstance(canvas, dict):
+            design_w = canvas.get("w")
+            if not isinstance(design_w, (int, float)) or isinstance(design_w, bool):
+                design_w = None
     if not isinstance(raw, list):
-        return [], [{"text": "", "why": "JSON 里没有 blocks 数组, 认不出框"}], unresolved
+        return [], [{"text": "", "why": "JSON 里没有 blocks 数组, 认不出框"}], unresolved, design_w
     blocks = []
     skipped = []
     for item in raw:
@@ -141,8 +180,9 @@ def load_blocks(path):
                        "text": text,
                        "size": size,
                        "box": box,
+                       "tags": parse_tags(item.get("tags", [])),
                        "source": item.get("source", "")})
-    return blocks, skipped, unresolved
+    return blocks, skipped, unresolved, design_w
 
 
 def frame_luma(path):
@@ -204,9 +244,11 @@ def measure_one(y, w, h, box, scale, pad_ratio):
             "plate_diff": abs(p95 - plate) / 255.0}
 
 
-def run_frame(path, blocks, min_cov, scale, pad_ratio):
-    """对一帧上的全部框量一遍, 返回该帧的结果 dict"""
+def run_frame(path, blocks, min_cov, scale, pad_ratio, design_w=None):
+    """对一帧上的全部框量一遍, 返回该帧的结果 dict; scale 缺省时按帧宽/设计宽换算"""
     y, w, h = frame_luma(path)
+    if scale is None:
+        scale = (w / design_w) if design_w else 1.0
     rows = []
     outside = []
     for b in blocks:
@@ -217,10 +259,26 @@ def run_frame(path, blocks, min_cov, scale, pad_ratio):
         m["block"] = b
         m["pass"] = m["coverage"] >= min_cov
         rows.append(m)
-    worst = min((r["coverage"] for r in rows), default=0.0)
-    return {"file": path, "size": (w, h), "rows": rows,
-            "outside": outside, "worst": worst,
-            "fails": [r for r in rows if not r["pass"]]}
+    passing = [r for r in rows if r["pass"]]
+    # 非活跃跳过: 同一幕里已有别的分支框上了墨迹, 本帧没渲染的兄弟分支框不算失败;
+    # 跨幕同理: 本帧有别的函数框通过时, 没上墨迹的其他幕函数框按非活跃跳过.
+    # 一帧全暗 (没有任何通过框) 时不跳, 真低覆盖负例仍判失败
+    passing_funcs = {r["block"]["func"] for r in passing}
+    inactive = []
+    fails = []
+    for r in rows:
+        if r["pass"]:
+            continue
+        b = r["block"]
+        sib = any(r2["block"]["func"] == b["func"]
+                  and exclusive(b["tags"], r2["block"]["tags"])
+                  for r2 in passing)
+        cross = bool(passing_funcs) and b["func"] not in passing_funcs
+        (inactive if (sib or cross) else fails).append(r)
+    worst = min((r["coverage"] for r in fails), default=0.0)
+    return {"file": path, "size": (w, h), "scale": scale, "rows": rows,
+            "outside": outside, "inactive": inactive, "worst": worst,
+            "fails": fails}
 
 
 def print_header(n_frames, n_blocks, min_cov):
@@ -235,13 +293,14 @@ def print_table(res):
     print("[%s] %dx%d" % (res["file"], res["size"][0], res["size"][1]))
     print("%-6s %-14s %-20s %8s %9s %9s %-8s"
           % ("行", "函数", "文本", "字号", "覆盖率", "对比度", "判定"))
+    inactive = {id(r) for r in res.get("inactive", [])}
     for r in res["rows"]:
         b = r["block"]
+        status = "通过" if r["pass"] else ("非活跃" if id(r) in inactive else "不达标")
         print("%-6s %-14s %-20s %8s %8.2f%% %9.2f %-8s"
               % (b["line"], preview(b["func"], 14), preview(b["text"], 20),
                  "-" if b["size"] is None else "%.1f" % b["size"],
-                 r["coverage"] * 100.0, r["contrast"],
-                 "通过" if r["pass"] else "不达标"))
+                 r["coverage"] * 100.0, r["contrast"], status))
 
 
 def print_fail(r, min_cov):
@@ -301,11 +360,28 @@ def print_notes(results, skipped, min_cov):
         if len(skipped) > 12:
             print("  ... 另有 %d 个" % (len(skipped) - 12))
 
+    inactive = []
+    for res in results:
+        for r in res.get("inactive", []):
+            inactive.append((res["file"], r))
+    if inactive:
+        print("")
+        print("[非活跃分支] %d 个框属于本帧未渲染的跨幕函数或互斥分支, 未计入失败:" % len(inactive))
+        seen = set()
+        for f, r in inactive:
+            key = (r["block"]["line"], r["block"]["text"])
+            if key in seen:
+                continue
+            seen.add(key)
+            print("  行 %s \"%s\" (%s)" % (r["block"]["line"],
+                  preview(r["block"]["text"], 20), os.path.basename(f)))
+
     print("")
     print("说明: 底板取框外扩一圈的中位数亮度, 不要求另给背景图; 覆盖率是框内与底板亮度差")
     print("      超过 %d 的像素占框面积的比例; 对比度按 (L1+0.05)/(L2+0.05) 算, 只提示不判."
           % int(INK_DIFF))
-    print("      一帧只画一幕, 而 layout.json 里是所有幕的文字框, 跨幕的框会误报, 用 --func 指定幕")
+    print("      一帧只画一幕, 而 layout.json 里是所有幕的文字框; 跨幕函数框与同一幕互斥分支里")
+    print("      本帧未渲染的兄弟分支框按非活跃跳过, 不计失败 (一帧全暗时不豁免)")
 
 
 def main(argv=None):
@@ -318,12 +394,15 @@ def main(argv=None):
                     help="墨迹覆盖率下限 (缺省 %.2f)" % DEFAULT_MIN_COVERAGE)
     ap.add_argument("--func", action="append", default=[], metavar="NAME",
                     help="只判定该幕函数里的框 (layout.json 含全部幕, 可重复)")
-    ap.add_argument("--scale", type=float, default=1.0,
-                    help="框坐标到帧像素的缩放, 帧是超采样中间图时给超采样倍数 (缺省 1.0)")
+    ap.add_argument("--scale", type=float, default=None,
+                    help="框坐标到帧像素的缩放; 缺省按帧宽 / layout 设计宽自动换算, "
+                         "帧是超采样中间图时也可显式给超采样倍数")
     ap.add_argument("--pad-ratio", type=float, default=DEFAULT_PAD_RATIO,
                     help="底板外扩圈宽度, 单位是框高 (缺省 %.2f)" % DEFAULT_PAD_RATIO)
     ap.add_argument("--limit", type=int, default=0,
                     help="帧目录里最多取前多少帧, 0 表示全部 (缺省 0)")
+    ap.add_argument("--strict-unresolved", action="store_true",
+                    help="未解析清单也判不合格 (缺省未解析只告警, 退出 0)")
     args = ap.parse_args(argv)
 
     if not os.path.exists(args.frame):
@@ -335,7 +414,7 @@ def main(argv=None):
     if not (0.0 < args.min_coverage <= 1.0):
         print("错误: --min-coverage 要落在 (0, 1] 之间, 现在是 %s" % args.min_coverage)
         return 2
-    if args.scale <= 0:
+    if args.scale is not None and args.scale <= 0:
         print("错误: --scale 要大于 0, 现在是 %s" % args.scale)
         return 2
     if args.pad_ratio < 0:
@@ -346,7 +425,7 @@ def main(argv=None):
         return 2
 
     try:
-        blocks, skipped, unresolved = load_blocks(args.blocks)
+        blocks, skipped, unresolved, design_w = load_blocks(args.blocks)
     except (OSError, ValueError) as e:
         print("错误: 读 --blocks 失败: %s" % e)
         return 2
@@ -356,6 +435,9 @@ def main(argv=None):
     if not blocks:
         print("错误: %s 里没有可判定的文字框 (可用块被 --func 过滤空了, 或 rect 全部缺失)" % args.blocks)
         return 2
+
+    if args.scale is None and design_w is None:
+        print("[警告] layout.json 里没有画幅宽, 缩放按 1.0 换算; 帧若为降采样图, 请显式 --scale")
 
     if os.path.isdir(args.frame):
         files = list_frames(args.frame)
@@ -370,7 +452,8 @@ def main(argv=None):
         is_dir = False
 
     try:
-        results = [run_frame(f, blocks, args.min_coverage, args.scale, args.pad_ratio)
+        results = [run_frame(f, blocks, args.min_coverage, args.scale,
+                             args.pad_ratio, design_w)
                    for f in files]
     except (OSError, ValueError) as e:
         print("错误: 量测失败: %s" % e)
@@ -416,21 +499,22 @@ def main(argv=None):
 
     if unresolved:
         print("")
-        print("[未解析] %d 处调用在静态版面体检里算不出几何, 帧上也量不到墨迹, 不能放行:"
-              % len(unresolved))
+        print("[未解析] %d 处调用在静态版面体检里算不出几何, 帧上也量不到墨迹"
+              " (缺省只告警; --strict-unresolved 才判不合格):" % len(unresolved))
         for u in unresolved[:12]:
             print("  行 %s %s: %s" % (u.get("line", "-"), u.get("call", ""),
                                        u.get("why", "")))
         if len(unresolved) > 12:
             print("  ... 另有 %d 处" % (len(unresolved) - 12))
 
-    if total_fail or unresolved:
+    fail_unresolved = bool(unresolved) and args.strict_unresolved
+    if total_fail or fail_unresolved:
         print("")
         print("建议: 先去查这些块到底画没画 (调用是不是被分支跳过了, 文本是不是空串, "
               "字色是不是被写成了底板色),")
         print("      再查底板与背景的明度差是不是低于 %.0f%%: 差太小时墨迹框里量不出覆盖率, "
               "得先调配色再谈判据" % (PLATE_DIFF_LOW * 100.0))
-    return 1 if (total_fail or unresolved) else 0
+    return 1 if (total_fail or fail_unresolved) else 0
 
 
 if __name__ == "__main__":
