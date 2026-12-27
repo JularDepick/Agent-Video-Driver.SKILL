@@ -64,8 +64,10 @@ def measure_loudness(src):
     except (FileNotFoundError, OSError):
         return None
     text = proc.stderr or ""
+    # 只取 Summary 汇总段; 逐帧行的 I/LRA 会随起音波动, 取首帧会把静音段误当终值
+    summary = text.split("Summary:")[-1]
     def grab(pat):
-        m = re.search(pat, text)
+        m = re.search(pat, summary)
         return float(m.group(1)) if m else None
     integrated = grab(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS")
     lra = grab(r"LRA:\s*(-?\d+(?:\.\d+)?)\s*LU")

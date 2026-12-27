@@ -1,7 +1,7 @@
 # 《We Never》BGM 使用指南:片段、卡点与适用内容
 
 适用文件: `agent-video-driver/templates/vke/bgm/we-never.mp3`(上传原件)  
-配套阅读: 01 音频分析、02 话题生态、03 同类视频卡点规律、04 逐拍标注  
+配套阅读: [音频分析](./audio-rhythm-analysis.md), [话题生态](./douyin-topic-ecosystem.md), [同类视频卡点规律](./bgm-beat-sync-patterns.md), [逐拍标注](./we-never-beat-segments.md)
 一句话定位: **这是一首“半速重拍 + 四小节乐句 + 两次抽离回归”的知识动画专用曲; 最适合做 45 秒到 2 分 20 秒的竖屏知识/观点短片, 核心手法是把主变化放在小节重拍, 把反转放在拍 3, 把悬念放在两处静音缺口与抽高频段。**
 
 ---
@@ -105,7 +105,7 @@
 
 ### 方案 C:2 分 20 秒标准科普(平台最常见时长)
 
-- **取段**: 16.887-157.179 秒(第 9-74 小节, 70 小节, 140.292 秒), 跳过前奏与间奏的“尾部重复”, 结构为 **A1(59.5 秒) + 间奏(17 秒) + A2(63.8 秒)**。
+- **取段**: 16.887-157.179 秒(第 9-74 小节, 66 小节, 140.292 秒), 跳过前奏与间奏的“尾部重复”, 结构为 **A1(59.5 秒) + 间奏(17 秒) + A2(63.8 秒)**。
 - 也可整首 0.000-159.895 秒使用(2 分 39.9 秒): 前 10.5 秒当前置 cold open, 第 6-8 小节(B 段)当片头悬念。
 
 | 成片相对时间 | 音乐绝对时间 | 对应小节 | 画面任务 | 卡点动作 |
@@ -189,7 +189,7 @@
 - 用表达式统一节拍:
 
 ```js
-const BPM = 112.908;
+const BPM = 112.91;
 const BEAT = 60 / BPM;        // 0.5314 s
 const BAR = 4 * BEAT;         // 2.1256 s
 const beat0 = 0.4136;         // 第 0 拍
@@ -205,7 +205,7 @@ const beatAt = (m, j) => barStart(m) + (j - 1) * BEAT;
 - 直接把时间常量写进工程, 不要用取整帧数累加; 30fps 下每拍 15.94 帧, 60fps 下每拍 31.88 帧。
 
 ```js
-const BPM = 112.908, BEAT = 60 / BPM, BAR = 4 * BEAT, S16 = BEAT / 4;
+const BPM = 112.91, BEAT = 60 / BPM, BAR = 4 * BEAT, S16 = BEAT / 4;
 const BEAT0 = 0.4136, BAR1 = -0.1178;
 const beatTime = (k) => BEAT0 + k * BEAT;        // k=0 → 0.4136
 const barStart = (m) => BAR1 + (m - 1) * BAR;     // m=9 → 16.887
@@ -214,7 +214,7 @@ const frame = (sec, fps) => Math.round(sec * fps);
 ```
 
 ```python
-BPM, BEAT = 112.908, 60/112.908
+BPM, BEAT = 112.91, 60/112.91
 BAR, S16 = 4*BEAT, BEAT/4
 BEAT0, BAR1 = 0.4136, -0.1178
 beat_time = lambda k: BEAT0 + k*BEAT
@@ -258,7 +258,7 @@ const flashFrame = Math.round(flashAt * 30); // 539 帧附近, 以实际渲染�
 
 ## 九、合规与署名
 
-- 引用抖音话题、他人作品数据时, 注明来源与采集日期(见[抖音话题生态调研报告](./douyin-topic-ecosystem.md)与[同类视频 BGM 与卡点特征报告](./bgm-beat-sync-patterns.md)第八节)。
+- 引用抖音话题、他人作品数据时, 注明来源与采集日期(见[抖音话题生态调研报告](./douyin-topic-ecosystem.md)与[同类视频 BGM 与卡点特征报告](./bgm-beat-sync-patterns.md)的资料来源)。
 - 视频内不强制署名 BGM, 但如平台曲库要求或商用, 建议标注: 音乐《We Never》- Hi Noise, 来源抖音曲库“Vibe知识大赏(开智小曲)”。
 - 知识内容的公式、数字、史料需二次核实; 平台对 Vibe 知识作品除视听与传播数据外, 也看知识准确性、内容深度、原创表达与“人感、加工度”见 [抖音话题生态调研报告](./douyin-topic-ecosystem.md)。
 

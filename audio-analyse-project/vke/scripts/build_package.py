@@ -27,6 +27,7 @@ FILES = [
     ("docs/audio-rhythm-analysis.md", "docs/audio-rhythm-analysis.md"),
     ("docs/douyin-topic-ecosystem.md", "docs/douyin-topic-ecosystem.md"),
     ("docs/bgm-beat-sync-patterns.md", "docs/bgm-beat-sync-patterns.md"),
+    ("docs/douyin-style-production.md", "docs/douyin-style-production.md"),
     ("docs/we-never-beat-segments.md", "docs/we-never-beat-segments.md"),
     ("docs/we-never-usage-guide.md", "docs/we-never-usage-guide.md"),
     (SOURCE_MP3, "audio/we-never.mp3"),

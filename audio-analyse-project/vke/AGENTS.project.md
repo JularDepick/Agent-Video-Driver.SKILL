@@ -53,7 +53,7 @@ vke/
 
 1. 读取 `agent-video-driver/templates/vke/bgm/we-never.mp3`,用 FFmpeg 解码为 WAV 中间文件。
 2. 运行 `scripts/analyze_audio.py`,输出逐拍表、鼓件表、分段数据与图表到 `analysis/`。
-3. 依据证据数据撰写 `docs/` 下五份报告与指南。
+3. 依据证据数据撰写 `docs/` 下六份报告与指南。
 4. 运行打包脚本,聚合资产包为 zip 并做完整性校验。
 
 ## 开发时配置文件(未启用)

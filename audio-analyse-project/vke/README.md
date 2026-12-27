@@ -1,6 +1,6 @@
 # vke 音频分析工程
 
-面向短视频创作者的 BGM 节奏分析与使用资产包。以抖音“Vibe知识大赏 / 知识的小曲 / 开智小曲”绑定曲目 `we-never.mp3` 为对象, 提供话题生态调研、同类视频 BGM 卡点规律、逐拍鼓点标注、选段与卡点使用指南, 以及可复现的分析脚本与证据数据。
+面向短视频创作者的 BGM 节奏分析与使用资产包。以抖音“Vibe知识大赏 / 知识的小曲 / 开智小曲”绑定曲目 `we-never.mp3` 为对象, 提供话题生态调研、同类视频 BGM 卡点规律、风格特征与制作方式分析、逐拍鼓点标注、选段与卡点使用指南, 以及可复现的分析脚本与证据数据。
 
 ## 音频来源与约定
 
@@ -42,6 +42,7 @@ vke/
 │   ├── audio-rhythm-analysis.md
 │   ├── douyin-topic-ecosystem.md
 │   ├── bgm-beat-sync-patterns.md
+│   ├── douyin-style-production.md
 │   ├── we-never-beat-segments.md
 │   └── we-never-usage-guide.md
 ├── scripts/
@@ -59,8 +60,9 @@ vke/
 1. [音频鼓点与节奏分析报告](./docs/audio-rhythm-analysis.md): 这首音频的节拍、鼓组、速度、调性与结构是什么。
 2. [抖音话题生态调研报告](./docs/douyin-topic-ecosystem.md): Vibe知识大赏、知识的小曲、开智小曲是什么, 话题数据、背景、BGM 绑定原因、视频风格与意义。
 3. [同类视频BGM与卡点特征报告](./docs/bgm-beat-sync-patterns.md): 这类视频的 BGM 怎么用, 卡点习惯与视频节奏有什么规律。
-4. [WeNever鼓点卡点分段标注](./docs/we-never-beat-segments.md): 逐秒、逐小节、逐拍的鼓点、卡点、分段与鼓型图谱。
-5. [WeNever使用指南](./docs/we-never-usage-guide.md): 不同片段适合什么内容与场景, 怎么剪、怎么卡点、怎么混音。
+4. [抖音风格与制作分析](./docs/douyin-style-production.md): 同类短片的视觉、版式、字幕、动效、叙事、标题钩子与账号识别度, 以及工具链、流程、卡点、音效与发布运营, 附模板口径与真实同类的对照。
+5. [WeNever鼓点卡点分段标注](./docs/we-never-beat-segments.md): 逐秒、逐小节、逐拍的鼓点、卡点、分段与鼓型图谱。
+6. [WeNever使用指南](./docs/we-never-usage-guide.md): 不同片段适合什么内容与场景, 怎么剪、怎么卡点、怎么混音。
 
 ## 核心结论速览
 
