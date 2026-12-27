@@ -31,7 +31,7 @@
 | 版本体系 | EP《ELECTROSOULS (Versions)》共 6 版: ELECTROSOULS, (Slowed), (Ultra Slowed), (Sped Up), (Best Part), (Best Part Slowed); 平台归类纯音乐 | http://www2.kugou.kugou.com/yueku/v9/album/single/183639882-91.html |
 | 发行 | 2026-04-17, 厂牌 broke, 收录于 EP《ELECTROSOULS (Versions) - EP》 | https://www.shazam.com/song/1893440562/electrosouls ; https://www.last.fm/zh/music/HardX |
 | 速度与风格 | Shazam 标注原版 BPM 127, 流派 Electronic; 抖音标签另有 hardtekk, hardstyle, phonk, funk, 电子音乐推荐 | https://www.shazam.com/song/1893440562/electrosouls |
-| 本地资产 | assets/ELECTROSOULS.mp3: 时长 240.039 秒, 128 kbps, mp3, ID3v2.4; 标签 comment 字段含一条抖音 vid; 未写明版本 [事实]; 另有本地节拍分析估出约 108.34 BPM, 方向与降调处理一致, 不作版本判定 [事实+推断] | 本地 ffprobe 读取; 未修改文件 |
+| 本地资产 | agent-video-driver/templates/whatif/bgm/electrosouls.mp3: 时长 240.039 秒, 128 kbps, mp3, ID3v2.4; 标签 comment 字段含一条抖音 vid; 未写明版本 [事实]; 另有本地节拍分析估出约 108.34 BPM, 方向与降调处理一致, 不作版本判定 [事实+推断] | 本地 ffprobe 读取; 未修改文件 |
 | 抖音切片时长 | 7718457815560129683 为 155.634 秒; 7718984668250457704 为 164.444 秒; 7721226679527679419 为 140.179 秒 | extract_video 返回 |
 
 补充 [事实]: Shazam 记录过去 7 天用户最常识别的片段位于 00:35 附近 (https://www.shazam.com/song/1893440562/electrosouls).
@@ -475,6 +475,6 @@
 - 精确短语「假如欧洲突然统一」「假如2026年的中国回到1949」在 general_search 中无外部网页结果, 话题的外部舆论反馈暂缺.
 - 非深析样本的时长, 画幅, 帧内版式未提取, 相关判断只在标题与摘要层面成立, 已在文中标为标题自述或推断.
 - 点赞与评论为同一时点快照, 会随时间变化; 部分条目同一次检索返回两个近似值, 已在口径中说明.
-- 本地资产 assets/ELECTROSOULS.mp3 对应 EP 的哪一版本, 标签未写明; 240.039 秒长于所有切片 (140-164 秒), 无法确认是完整版还是某一慢速版.
+- 本地资产 agent-video-driver/templates/whatif/bgm/electrosouls.mp3 对应 EP 的哪一版本, 标签未写明; 240.039 秒长于所有切片 (140-164 秒), 无法确认是完整版还是某一慢速版.
 - 对照样本是否实际使用 ELECTROSOULS, 未做音频指纹比对; 未检索到更早的具名绑定样本, 不等于绑定关系在此之前不存在.
 - 笔记只做选题, 版式与叙事风格调研, 不分析音频素材; 所有 [推断] 条目均为基于样本的归纳, 不构成平台官方结论或事实断言.

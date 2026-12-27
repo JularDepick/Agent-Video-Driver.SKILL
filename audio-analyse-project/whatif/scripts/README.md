@@ -1,6 +1,6 @@
 # scripts 说明
 
-> 本目录保存 whatif 音频分析工程专属的分析与文档校验脚本。输入为模板目录中的 `../../agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3`; 解码 PCM 缓存写入 `temp/` (临时目录, 不进入版本库), 派生数据直接写入 `analysis/` 并随仓库保存。跨音频分析工程通用工具位于 [`../../scripts/`](../../scripts/README.md)。所有脚本以自身路径定位项目根目录, 可在任意工作目录下调用, 无硬编码绝对路径。
+> 本目录保存 whatif 音频分析工程专属的分析与文档校验脚本。输入为模板目录中的 `../../agent-video-driver/templates/whatif/bgm/electrosouls.mp3`; 解码 PCM 缓存写入 `temp/` (临时目录, 不进入版本库), 派生数据直接写入 `analysis/` 并随仓库保存。跨音频分析工程通用工具位于 [`../../scripts/`](../../scripts/README.md)。所有脚本以自身路径定位项目根目录, 可在任意工作目录下调用, 无硬编码绝对路径。
 
 ## 一、环境依赖
 
@@ -27,7 +27,7 @@ python3 scripts/lint_docs.py
 
 | 顺序 | 脚本 | 输入 | 输出 | 说明 |
 |:---:|:---:|:---:|:---:|:---:|
-| 1 | `prepare_audio.sh` | `../../agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3` | `temp/mono22k.f32`, `temp/stereo44k.f32` | 调用共享 `audio_io.py` 解码为单声道 22.05 kHz 与双声道 44.1 kHz 的 f32le |
+| 1 | `prepare_audio.sh` | `../../agent-video-driver/templates/whatif/bgm/electrosouls.mp3` | `temp/mono22k.f32`, `temp/stereo44k.f32` | 调用共享 `audio_io.py` 解码为单声道 22.05 kHz 与双声道 44.1 kHz 的 f32le |
 | 2 | `explore_audio.py` | `temp/mono22k.f32` | `analysis/features.npz` | 速度候选, 频段与通量特征 |
 | 3 | `tempo_fit.py` | `analysis/features.npz` | `analysis/env.npz` | 节拍周期与相位拟合 |
 | 4 | `phase_inspect.py` | `analysis/env.npz`, `analysis/features.npz` | 仅终端输出 | 拍点相位人工核对 |

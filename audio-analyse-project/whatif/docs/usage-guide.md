@@ -4,7 +4,7 @@
 
 | 项目 | 数值 |
 |:---:|:---:|
-| 文件 | agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3 |
+| 文件 | agent-video-driver/templates/whatif/bgm/electrosouls.mp3 |
 | 曲目与版本 | ELECTROSOULS (Hardx / NX!ZE) 的降速降调母带, 实测 108.32 BPM, 为原版 127 BPM 的 0.853 倍 |
 | 时长与格式 | 240.039 s (4:00.04), MP3 44.1 kHz 立体声 128 kb/s |
 | 节拍 | 4/4, 四分 0.55391 s, 八分 0.276955 s, 小节 2.21564 s, 原点 0.00043 s |

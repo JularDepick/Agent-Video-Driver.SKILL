@@ -1,10 +1,10 @@
 # whatif 音频分析工程
 
-> 抖音「假如」类架空推演视频 BGM 资产分析与使用指南。以 `ELECTROSOULS.mp3` 为核心, 交付五份专项 Markdown 报告、可复现的分析脚本与协作守则文档。
+> 抖音「假如」类架空推演视频 BGM 资产分析与使用指南。以 `electrosouls.mp3` 为核心, 交付五份专项 Markdown 报告、可复现的分析脚本与协作守则文档。
 
 ## 音频来源与约定
 
-- 规范音频位置: [ELECTROSOULS.mp3](../../agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3)。
+- 规范音频位置: [electrosouls.mp3](../../agent-video-driver/templates/whatif/bgm/electrosouls.mp3)。
 - 本工程 `audio/` 目录允许保留本地 MP3 副本, 该目录与 `*.mp3` 均由本工程 `.gitignore` 忽略, 不进入仓库提交。
 - 脚本默认从上述模板路径读取音频, 可通过环境变量 `BGM_SRC` 临时覆盖。
 - 跨音频分析工程通用工具位于 [`../scripts/`](../scripts/README.md), 本工程只做相对路径链接与导入, 不在 `scripts/` 内复制通用脚本。
@@ -25,7 +25,7 @@
 
 | 路径 | 说明 |
 |:---:|:---:|
-| [ELECTROSOULS.mp3](../../agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3) | 规范音频位置, 保持字节级未修改 |
+| [electrosouls.mp3](../../agent-video-driver/templates/whatif/bgm/electrosouls.mp3) | 规范音频位置, 保持字节级未修改 |
 | [docs/audio-rhythm-analysis.md](./docs/audio-rhythm-analysis.md) | 音频元数据, 响度, 节拍网格, 频谱, 节奏型与宏观结构实测 |
 | [docs/douyin-topic-research.md](./docs/douyin-topic-research.md) | 「假如系列 BGM」「假如欧洲突然统一」「假如2026年的中国回到1949」三话题样本, 背景, 成因与影响 |
 | [docs/bgm-beat-sync-patterns.md](./docs/bgm-beat-sync-patterns.md) | 该类视频的 BGM 特征, 卡点层级, 视频节奏与版式规律 |
@@ -46,7 +46,7 @@
 
 | 项目 | 数值 |
 |:---:|:---:|
-| 文件名 | ELECTROSOULS.mp3 |
+| 文件名 | electrosouls.mp3 |
 | 文件大小 | 3,841,247 字节 |
 | 格式 | MP3, 44.1 kHz, 双声道, 128 kb/s, ID3v2.4 |
 | 解码后时长 | 240.039 s (4:00.04) |

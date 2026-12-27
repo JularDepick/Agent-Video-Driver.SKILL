@@ -2,7 +2,7 @@
 
 ## 一、读法约定
 
-- 对象: agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3, 240.039 s, 108.32 BPM, 4/4 拍, 恒定速度。
+- 对象: agent-video-driver/templates/whatif/bgm/electrosouls.mp3, 240.039 s, 108.32 BPM, 4/4 拍, 恒定速度。
 - 小节编号从 1 起, 第 1 小节起点 0.00 s; 每小节 4 拍, 每拍 0.55391 s, 每小节 2.21564 s。
 - 时间单位为秒, 以解码后音频零点为基准; 标注值来自 10 ms 包络与高频瞬态拟合, 人工剪辑按 ±0.03 s 对齐即可。
 - 卡点等级: S 级为段落落点或全曲级转折, 必卡; A 级为小节级强拍, 建议卡; B 级为拍内停顿或高亮词卡点; C 级为常规拍点, 可自由使用。

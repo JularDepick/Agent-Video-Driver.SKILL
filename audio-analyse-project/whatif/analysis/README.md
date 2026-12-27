@@ -1,6 +1,6 @@
 # analysis 说明
 
-> 本目录保存 whatif 音频分析工程由脚本生成的派生数据与分析过程中的中间结果, 随仓库入库。全部派生数据均可由 `bash scripts/run_pipeline.sh` 从规范 BGM `agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3` 重新生成。脚本直接写入本目录; 解码 PCM 缓存写入 `temp/`, 不进入版本库。
+> 本目录保存 whatif 音频分析工程由脚本生成的派生数据与分析过程中的中间结果, 随仓库入库。全部派生数据均可由 `bash scripts/run_pipeline.sh` 从规范 BGM `agent-video-driver/templates/whatif/bgm/electrosouls.mp3` 重新生成。脚本直接写入本目录; 解码 PCM 缓存写入 `temp/`, 不进入版本库。
 
 ## 一、数据文件清单
 

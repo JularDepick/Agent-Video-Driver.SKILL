@@ -1,4 +1,4 @@
-# ELECTROSOULS.mp3 音频鼓点与节奏解析报告
+# electrosouls.mp3 音频鼓点与节奏解析报告
 
 ## 一、分析对象与基础参数
 
@@ -6,7 +6,7 @@
 
 | 项目 | 内容 |
 |:---:|:---:|
-| 文件路径 | agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3 |
+| 文件路径 | agent-video-driver/templates/whatif/bgm/electrosouls.mp3 |
 | 文件大小 | 3,841,247 字节 |
 | MD5 | fdcdf83433fc1c01501ff9c83172b45e |
 | 容器与编码 | MP3, MPEG Audio, 44.1 kHz, 双声道, 标称 128 kb/s |
@@ -34,7 +34,7 @@
 
 ## 二、分析方法与口径
 
-- 解码: 由 agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3 解码为 22.05 kHz 单声道与 44.1 kHz 双声道 PCM, 只读分析, 未改动源文件。
+- 解码: 由 agent-video-driver/templates/whatif/bgm/electrosouls.mp3 解码为 22.05 kHz 单声道与 44.1 kHz 双声道 PCM, 只读分析, 未改动源文件。
 - 节拍: 对 6-11 kHz 踩镲/星点瞬态与 1.2-4.5 kHz 军鼓带做半波整流谱通量, 提取 389 个高频起音峰; 用圆周统计搜索八分音符周期, 再以序号线性回归精修。
 - 频带: 划分为 20-80 Hz, 80-200 Hz, 200-600 Hz, 600-2500 Hz, 2500-6000 Hz, 6000-11000 Hz 六带; 文中“低频占比”指 20-200 Hz 能量占 20 Hz-11 kHz 总能量之比, “高频占比”指 2500 Hz 以上占比。
 - 包络: 以 10 ms 帧长计算时域 RMS, 换算为 dBFS; 段落平均电平取 10 ms 帧 dB 值的算术平均; 峰值取 10 ms 帧最大值。

@@ -33,8 +33,8 @@
 
 - 项目名称: `whatif`
 - 项目简称: `whatif`
-- 项目定位: 抖音「假如」类架空推演视频的 BGM 资产分析与使用指南项目。以用户上传的 `ELECTROSOULS.mp3` 为核心音频, 实测节拍与段落, 调研「假如系列 BGM」「假如欧洲突然统一」「假如2026年的中国回到1949」相关话题, 给出可直接照用的卡点位置、分段与混音规范。
-- 核心产物: `docs/` 下 5 份专项 Markdown 报告, 原始音频 `agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3`, 可复现的分析与校验脚本 `scripts/`, 解析脚本生成的中间数据与调研底稿 `analysis/`, 守则文档 `AGENTS.md`, 本文档 `AGENTS.project.md` 与导航 `README.md`。
+- 项目定位: 抖音「假如」类架空推演视频的 BGM 资产分析与使用指南项目。以用户上传的 `electrosouls.mp3` 为核心音频, 实测节拍与段落, 调研「假如系列 BGM」「假如欧洲突然统一」「假如2026年的中国回到1949」相关话题, 给出可直接照用的卡点位置、分段与混音规范。
+- 核心产物: `docs/` 下 5 份专项 Markdown 报告, 原始音频 `agent-video-driver/templates/whatif/bgm/electrosouls.mp3`, 可复现的分析与校验脚本 `scripts/`, 解析脚本生成的中间数据与调研底稿 `analysis/`, 守则文档 `AGENTS.md`, 本文档 `AGENTS.project.md` 与导航 `README.md`。
 - 事实口径: 音频数值来自项目内 `scripts/` 的实测; 平台数据为 2026-12-21 抖音与公开网页检索快照; 报告中事实与推断分别标注。
 - 当前状态: 5 份报告, 守则迁移, 派生数据与调研底稿归档已完成。
 
@@ -124,7 +124,7 @@ whatif/
 - 章节编号: 文档内一级章节只用中文数字 `一、二、三、…`; 表格分隔行统一 `|:---:|`, 每行首尾加竖线。
 - 标点约定: 括号, 逗号, 分号使用英文半角 `( ) , ;`, 英文逗号后不加空格, 英文冒号后加空格, 行末不加; 句号, 顿号, 书名号, 引号使用中文全角 `。、：？《》“”‘’`; 文档禁用 emoji。
 - 音频口径: 低频指 20-200 Hz, 高频指 2500 Hz 以上, 频段占比以 20 Hz-11 kHz 总能量为分母; 电平为 10 ms 帧 dBFS 均值; 时间保留两位小数, 容差 ±0.03 s; BPM 取 108.32, 网格原点 0.00043 s, 小节长 2.21564 s。
-- 音频源: 规范 BGM 位于主工程 `agent-video-driver/templates/whatif/bgm/ELECTROSOULS.mp3`; 本工程 `audio/` 允许保留本地 MP3 副本, 但 `audio/` 与 `*.mp3` 被本工程 `.gitignore` 忽略, 不提交入库。
+- 音频源: 规范 BGM 位于主工程 `agent-video-driver/templates/whatif/bgm/electrosouls.mp3`; 本工程 `audio/` 允许保留本地 MP3 副本, 但 `audio/` 与 `*.mp3` 被本工程 `.gitignore` 忽略, 不提交入库。
 - 资产内容: `docs/` 5 份报告, `scripts/` 全部脚本与 `scripts/README.md`, `analysis/` 派生数据, 调研底稿与说明, `AGENTS.md`, `AGENTS.project.md`, `README.md`; `temp/` 为临时目录, 存放可重建的 PCM 解码缓存与脚本运行中间产物, 默认纳入 `.gitignore`。
 - 脚本运行约定: 在项目根目录执行 `bash scripts/run_pipeline.sh` 可复现分析流程; 所有脚本按自身路径定位项目根目录, 使用相对路径读取主工程模板 BGM, 不写硬编码绝对路径; 解码 PCM 缓存写入 `temp/`, 解析脚本生成的入库派生数据直接写入 `analysis/`; 通用逻辑通过相对路径链接与导入 [`../scripts/`](../scripts/README.md) 下的共享模块, 不在本工程 `scripts/` 内复制通用脚本。
 
