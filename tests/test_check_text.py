@@ -92,6 +92,27 @@ def test_plan_ascii_text_passes(tmp_path):
     assert res.returncode == 0, res.stdout + res.stderr
 
 
+def test_nix_defaults_scans_font_subdirectories(tmp_path, monkeypatch):
+    """非 Windows 缺省字体表要递归找到 Noto CJK 等子目录里的字体文件."""
+    sys.path.insert(0, SCRIPTS)
+    import font_paths
+
+    noto = tmp_path / "opentype" / "noto"
+    dejavu = tmp_path / "truetype" / "dejavu"
+    noto.mkdir(parents=True)
+    dejavu.mkdir(parents=True)
+    for p in (noto / "NotoSansCJK-Bold.ttc", noto / "NotoSansCJK-Regular.ttc",
+              dejavu / "DejaVuSansMono-Bold.ttf", dejavu / "DejaVuSansMono.ttf"):
+        p.write_bytes(b"")
+    monkeypatch.setattr(font_paths, "_NIX_DIRS",
+                        (str(tmp_path / "missing"), str(tmp_path)))
+    got = font_paths._nix_defaults()
+    assert got["cnb"] == str(noto / "NotoSansCJK-Bold.ttc")
+    assert got["cn"] == str(noto / "NotoSansCJK-Regular.ttc")
+    assert got["mono"] == str(dejavu / "DejaVuSansMono-Bold.ttf")
+    assert got["monor"] == str(dejavu / "DejaVuSansMono.ttf")
+
+
 def test_plan_empty_text_is_failure(tmp_path):
     plan = tmp_path / "plan.json"
     plan.write_text(json.dumps({"scenes": []}, ensure_ascii=False), encoding="utf-8")

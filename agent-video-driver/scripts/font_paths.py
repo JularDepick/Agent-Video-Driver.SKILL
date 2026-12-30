@@ -46,17 +46,26 @@ _NIX_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts",
              "/Library/Fonts", "/System/Library/Fonts")
 
 
+def _nix_font_index():
+    """扫描非 Windows 常见字体目录 (含子目录), 返回 {小写文件名: 完整路径}"""
+    index = {}
+    for d in _NIX_DIRS:
+        if not os.path.isdir(d):
+            continue
+        for root, _dirs, files in os.walk(d):
+            for fn in files:
+                index.setdefault(fn.lower(), os.path.join(root, fn))
+    return index
+
+
 def _nix_defaults():
-    """非 Windows 平台缺省表: 各键取第一个在常见目录里存在的候选; 都没有时给典型路径"""
+    """非 Windows 平台缺省表: 各键取第一个在常见目录及其子目录里存在的候选; 都没有时给典型路径"""
+    index = _nix_font_index()
     out = {}
     for key, pats in _NIX_CANDIDATES.items():
         hit = None
         for pat in pats:
-            for d in _NIX_DIRS:
-                cand = os.path.join(d, pat)
-                if os.path.exists(cand):
-                    hit = cand
-                    break
+            hit = index.get(pat.lower())
             if hit is not None:
                 break
         out[key] = hit or os.path.join(_NIX_DIRS[0], pats[0])

@@ -49,8 +49,9 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           # ffmpeg/ffprobe 供 check_env.py 与 check_audio.py 探测; fonts-noto-cjk 供
-          # fonts.py 的必需中文字体探测, 缺必需字体时 check_env.py 以退出码 1 结束
-          sudo apt-get install -y ffmpeg fonts-noto-cjk
+          # fonts.py 的必需中文字体探测; fonts-dejavu-core 提供等宽字体兜底, 否则
+          # check_text.py / check_layout.py 在 Linux runner 上会缺字体失败
+          sudo apt-get install -y ffmpeg fonts-noto-cjk fonts-dejavu-core
 
       - name: 安装 Python 依赖
         run: |
